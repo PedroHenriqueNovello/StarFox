@@ -45,20 +45,29 @@ const GAME_CONFIG = {
     velocidadeMundo: 22.0,          // unidades/seg que o cenário "desce" (em +Z)
 
     // --- prédios (cenário que também é obstáculo) ---
-    predioSpawnZ: -80.0,            // onde um prédio reaparece ao reciclar
+    // Spawn bem mais longe = mais profundidade (os prédios surgem pequenos
+    // no horizonte e crescem ao se aproximar).
+    predioSpawnZ: -120.0,           // onde um prédio reaparece ao reciclar
     predioDespawnZ: 20.0,           // ao passar disso, recicla para a frente
     faixaVoo: 6.0,                  // meia-largura do corredor livre no centro
     pontosPorPredioEvitado: 0,      // (sem bônus; são só obstáculos)
 
+    // --- cenário lateral decorativo (mix urbano + natural, sem colisão) ---
+    lateralSpawnZ: -120.0,          // onde a decoração lateral reaparece
+    lateralDespawnZ: 20.0,          // ao passar disso, recicla para a frente
+    lateralPassoZ: 7.0,             // espaçamento entre props laterais
+    lateralDistMin: 9.0,            // distância mínima do centro (fora do corredor)
+    lateralDistMax: 30.0,           // distância máxima (espalha para dar largura)
+
     // --- inimigos ---
     inimigoVelocidade: 18.0,  // velocidade com que avançam (em +Z, em direção ao jogador)
-    inimigoSpawnZ: -70.0,     // onde nascem (à frente)
+    inimigoSpawnZ: -110.0,    // nascem bem à frente (mais profundidade)
     inimigoDespawnZ: 14.0,    // passou da nave: escapou
     intervaloSpawnInimigo: 1.15,
     pontosPorInimigo: 100,
 
     // --- coletáveis (anéis) ---
-    anelSpawnZ: -70.0,
+    anelSpawnZ: -110.0,
     anelDespawnZ: 14.0,
     anelVelocidade: 16.0,
     intervaloSpawnAnel: 3.4,
@@ -110,6 +119,7 @@ const Game = {
     aneis: [],        // { x, y, z, girar, coletado }
     explosoes: [],    // { x, y, z, t, duracao }
     predios: [],      // { x, z, w, h, d, tipo, cor, lado } — cenário/obstáculo
+    lateral: [],      // { x, z, tipo, escala, cor, giro } — decoração lateral (sem colisão)
 
     // --- mundo rolando ---
     mundoScroll: 0,   // distância acumulada que o cenário "desceu" (para rolar a textura do chão/pista)
@@ -199,7 +209,71 @@ function resetarEstado() {
     Game.tempoProxAnel = 2.0;
     Game.stats = { destruidos: 0, coletados: 0, escaparam: 0, tiros: 0 };
     inicializarPredios();
+    inicializarLateral();
 }
+
+// ==================================================
+// CENÁRIO LATERAL DECORATIVO (mix urbano + natural)
+// --------------------------------------------------
+// Props fora do corredor de voo, só para dar riqueza e profundidade às
+// bordas (não têm colisão). Tipos: árvore e rocha/colina (natural) e
+// poste de luz e casario baixo (urbano). Rolam e reciclam como os prédios.
+// ==================================================
+
+const LATERAL_TIPOS = ["arvore", "rocha", "poste", "casario"];
+
+const LATERAL_CORES = {
+    arvore:  [[0.20, 0.55, 0.25], [0.25, 0.60, 0.30], [0.18, 0.48, 0.22]],
+    rocha:   [[0.45, 0.45, 0.50], [0.40, 0.42, 0.46], [0.52, 0.50, 0.55]],
+    poste:   [[0.30, 0.32, 0.38]],
+    casario: [[0.55, 0.52, 0.48], [0.50, 0.56, 0.60], [0.60, 0.50, 0.45]],
+};
+
+// gera uma peça lateral numa posição Z, sorteando lado, tipo e atributos.
+function gerarLateral(z, forcarLado) {
+    const c = Game.config;
+    const lado = forcarLado || (Math.random() < 0.5 ? -1 : 1);
+    const tipo = LATERAL_TIPOS[Math.floor(Math.random() * LATERAL_TIPOS.length)];
+    const cores = LATERAL_CORES[tipo];
+    const cor = cores[Math.floor(Math.random() * cores.length)];
+
+    const dist = c.lateralDistMin + Math.random() * (c.lateralDistMax - c.lateralDistMin);
+    const escala = 0.8 + Math.random() * 1.8;
+
+    return {
+        x: lado * dist,
+        z,
+        tipo,
+        cor,
+        escala,
+        giro: Math.random() * Math.PI * 2,
+        lado,
+    };
+}
+
+function inicializarLateral() {
+    const c = Game.config;
+    Game.lateral = [];
+    for (let z = c.lateralSpawnZ; z < c.lateralDespawnZ; z += c.lateralPassoZ) {
+        // várias peças por "fatia" de Z, dos dois lados, para encher as bordas
+        Game.lateral.push(gerarLateral(z, -1));
+        Game.lateral.push(gerarLateral(z,  1));
+        if (Math.random() < 0.5) Game.lateral.push(gerarLateral(z + 3, Math.random() < 0.5 ? -1 : 1));
+    }
+}
+
+function atualizarLateral(dt) {
+    const c = Game.config;
+    const v = velocidadeMundoAtual();
+    for (const l of Game.lateral) {
+        l.z += v * dt;
+        if (l.z > c.lateralDespawnZ) {
+            const novo = gerarLateral(c.lateralSpawnZ + (l.z - c.lateralDespawnZ));
+            Object.assign(l, novo);
+        }
+    }
+}
+
 
 // ==================================================
 // PRÉDIOS (cenário + obstáculo)
@@ -385,6 +459,7 @@ function atualizarJogo(dt) {
     atualizarInimigos(dt);
     atualizarAneis(dt);
     atualizarPredios(dt);
+    atualizarLateral(dt);
     atualizarExplosoes(dt);
     resolverColisoes();
     verificarFimDeJogo();

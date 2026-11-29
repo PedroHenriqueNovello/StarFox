@@ -210,3 +210,119 @@ function createBuildingBlock() {
     return mb.build();
 }
 
+// ==================================================
+// DECORAÇÃO LATERAL (mix urbano + natural)
+// --------------------------------------------------
+// Peças pequenas, low poly, posicionadas fora do corredor de voo só para
+// enriquecer as bordas. Cada uma tem base em y=0 e é escalada/posicionada
+// por instância em main.js (Game.lateral). A cor real vem por u_colorTint.
+// ==================================================
+
+// ÁRVORE — tronco (prisma) + copa (pirâmide/cone facetado).
+function createTree() {
+    const mb = new MeshBuilder();
+    const tronco = [0.35, 0.26, 0.18];
+    const copa   = [1.0, 1.0, 1.0];   // tingida por u_colorTint (verde)
+
+    // tronco: coluna quadrada baixa
+    const t = 0.18, hT = 1.2;
+    const a = [-t, 0, -t], b = [t, 0, -t], c = [t, 0, t], d = [-t, 0, t];
+    const a2 = [-t, hT, -t], b2 = [t, hT, -t], c2 = [t, hT, t], d2 = [-t, hT, t];
+    mb.quad(a, b, b2, a2, tronco);
+    mb.quad(b, c, c2, b2, tronco);
+    mb.quad(c, d, d2, c2, tronco);
+    mb.quad(d, a, a2, d2, tronco);
+
+    // copa: duas "saias" de pirâmide empilhadas (visual de pinheiro)
+    const copaNivel = (y0, raio, altura) => {
+        const topo = [0, y0 + altura, 0];
+        const p = [
+            [-raio, y0, -raio], [raio, y0, -raio],
+            [raio, y0, raio],   [-raio, y0, raio],
+        ];
+        for (let i = 0; i < 4; i++) {
+            mb.tri(p[i], p[(i + 1) % 4], topo, copa);
+        }
+    };
+    copaNivel(1.0, 1.0, 1.4);
+    copaNivel(1.8, 0.7, 1.2);
+
+    return mb.build();
+}
+
+// ROCHA / COLINA — bloco irregular facetado.
+function createRock() {
+    const mb = new MeshBuilder();
+    const cor = [1.0, 1.0, 1.0];   // tingida por u_colorTint (cinza)
+
+    const topo = [0.1, 1.0, -0.05];
+    const base = [
+        [-1.0, 0, -0.8], [0.9, 0, -1.0],
+        [1.1, 0, 0.7],   [-0.8, 0, 1.0],
+    ];
+    for (let i = 0; i < 4; i++) {
+        mb.tri(base[i], base[(i + 1) % 4], topo, cor);
+    }
+    // "tampa" inferior para não ficar vazada por baixo (opcional, barata)
+    mb.tri(base[0], base[2], base[1], cor);
+    mb.tri(base[0], base[3], base[2], cor);
+
+    return mb.build();
+}
+
+// POSTE DE LUZ — haste fina + cabeça luminosa (a cabeça brilha via emissão
+// em main.js; aqui é só a geometria).
+function createLampPost() {
+    const mb = new MeshBuilder();
+    const haste = [0.28, 0.30, 0.36];
+    const luz   = [1.0, 0.92, 0.6];   // amarelo-claro
+
+    const t = 0.08, h = 2.6;
+    const a = [-t, 0, -t], b = [t, 0, -t], c = [t, 0, t], d = [-t, 0, t];
+    const a2 = [-t, h, -t], b2 = [t, h, -t], c2 = [t, h, t], d2 = [-t, h, t];
+    mb.quad(a, b, b2, a2, haste);
+    mb.quad(b, c, c2, b2, haste);
+    mb.quad(c, d, d2, c2, haste);
+    mb.quad(d, a, a2, d2, haste);
+
+    // cabeça luminosa no topo (pequeno cubo)
+    const s = 0.22, y0 = h, y1 = h + 0.4;
+    const L = [-s, y0, -s], M = [s, y0, -s], N = [s, y0, s], O = [-s, y0, s];
+    const L2 = [-s, y1, -s], M2 = [s, y1, -s], N2 = [s, y1, s], O2 = [-s, y1, s];
+    mb.quad(L, M, N, O, luz);        // base da cabeça
+    mb.quad(L2, O2, N2, M2, luz);    // topo
+    mb.quad(L, M, M2, L2, luz);
+    mb.quad(M, N, N2, M2, luz);
+    mb.quad(N, O, O2, N2, luz);
+    mb.quad(O, L, L2, O2, luz);
+
+    return mb.build();
+}
+
+// CASARIO BAIXO — casinha simples (caixa + telhado em duas águas).
+function createLowHouse() {
+    const mb = new MeshBuilder();
+    const parede  = [1.0, 1.0, 1.0];   // tingida por u_colorTint
+    const telhado = [0.55, 0.25, 0.20];
+
+    const w = 1.4, d = 1.2, h = 1.3;
+    const x0 = -w/2, x1 = w/2, z0 = -d/2, z1 = d/2;
+
+    // paredes (caixa)
+    const A = [x0,0,z1], B = [x1,0,z1], C = [x1,h,z1], D = [x0,h,z1];
+    const E = [x1,0,z0], F = [x0,0,z0], G = [x0,h,z0], H = [x1,h,z0];
+    mb.quad(A, B, C, D, parede);
+    mb.quad(E, F, G, H, parede);
+    mb.quad(F, A, D, G, parede);
+    mb.quad(B, E, H, C, parede);
+
+    // telhado (duas águas): cumeeira ao longo de Z
+    const cumF = [0, h + 0.7, z1];
+    const cumB = [0, h + 0.7, z0];
+    mb.tri(D, C, cumF, telhado);            // frontão frente
+    mb.tri(G, cumB, H, telhado);            // frontão fundo
+    mb.quad(D, cumF, cumB, G, telhado);     // água esquerda
+    mb.quad(cumF, C, H, cumB, telhado);     // água direita
+
+    return mb.build();
+}

@@ -173,7 +173,7 @@ void main() {
     // fica escura, com aparência de noite
     if (u_fogOn > 0.5) {
         float dist = length(u_cameraPos - vWorldPos);
-        float fog = clamp((dist - 55.0) / 120.0, 0.0, 1.0);
+        float fog = clamp((dist - 55.0) / 90.0, 0.0, 1.0);
 
         vec3 daySkyColor = vec3(0.46, 0.70, 0.92);
         vec3 nightSkyColor = vec3(0.02, 0.04, 0.10);
@@ -373,6 +373,14 @@ const enemyObj     = createSceneObject(createEnemy());
 const ringObj      = createSceneObject(createRing());
 const explosionObj = createSceneObject(createExplosion());
 const buildingObj  = createSceneObject(createBuildingBlock(), { texture: TEX.building, texMix: 0.5 });
+
+// ---- decoração lateral (mix urbano + natural, sem colisão) ----
+const lateralObjs = {
+    arvore:  createSceneObject(createTree()),
+    rocha:   createSceneObject(createRock()),
+    poste:   createSceneObject(createLampPost()),
+    casario: createSceneObject(createLowHouse()),
+};
 
 const uModel      = gl.getUniformLocation(program, "u_model");
 const uView       = gl.getUniformLocation(program, "u_view");
@@ -697,7 +705,7 @@ function render() {
     const view = lookAt(cam.eye, cam.target, cam.up);
 
     // PROJEÇÃO PERSPECTIVA aplicada na cena
-    const proj = perspective(Math.PI / 4, canvas.width / canvas.height, 0.1, 220);
+    const proj = perspective(Math.PI / 4, canvas.width / canvas.height, 0.1, 320);
 
     gl.uniformMatrix4fv(uView, false, view);
     gl.uniformMatrix4fv(uProjection, false, proj);
@@ -739,6 +747,12 @@ function render() {
     desenharBackdrop();
 
     drawObject(shadow);
+
+    // decoração lateral (árvores, rochas, postes, casario) rolando
+    desenharLateral();
+
+    // prédios (cenário + obstáculos) rolando com o mundo
+    desenharPredios();
 
     // ==================================================
     // BACKDROP DISTANTE (montanhas + torres originais) rolando/reciclando.
@@ -783,10 +797,27 @@ function render() {
 }
 
 // ==================================================
-// DESENHO DOS PRÉDIOS (instâncias da malha unitária)
-// Cada prédio é escalado por (w, h, d) e posicionado por (x, z).
-// A malha tem base em y=0 e topo em y=1, então a escala em Y vira a altura.
+// DESENHO DA DECORAÇÃO LATERAL (árvores, rochas, postes, casario)
+// Cada peça usa sua malha própria (lateralObjs[tipo]), escalada e
+// posicionada por instância a partir de Game.lateral.
 // ==================================================
+
+function desenharLateral() {
+    for (const l of Game.lateral) {
+        const obj = lateralObjs[l.tipo];
+        if (!obj) continue;
+        obj.tint = l.cor;
+
+        // ordem: escala -> giro (Y) -> translação (posição no mundo)
+        let m = m4.identity();
+        m = m4.scale(m, l.escala, l.escala, l.escala);
+        m = m4.yRotate(m, l.giro);
+        m = m4.translate(m, l.x, 0, l.z);
+        obj.modelTransform = m;
+        drawObject(obj);
+        obj.tint = null;
+    }
+}
 
 function desenharPredios() {
     for (const p of Game.predios) {

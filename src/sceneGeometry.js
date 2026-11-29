@@ -16,19 +16,20 @@ function seededRandom(seed) {
 
 function createGround() {
     const mb = new MeshBuilder();
-    // gramado base bem maior que o alcance da névoa/`far` (220): assim a
-    // BORDA do chão fica sempre "afogada" na névoa/céu e nunca aparece,
-    // mesmo com a névoa começando longe. As faixas listradas abaixo ficam
-    // só na região perto da nave (é onde o jogador repara nelas).
-    const t = 220;
+    // Chão bem maior: largo (para caber a decoração lateral espalhada) e
+    // longo para trás (para cobrir o spawn distante em Z ~ -120/-140).
+    const larg = 90;    // meia-largura em X
+    const zFrente = 40; // até onde vai atrás da nave (+Z)
+    const zFundo  = -150; // até onde vai à frente (-Z)
 
     // gramado base: textura repetida (tiling) muitas vezes para não esticar
-    mb.quad([-t, 0, -t], [t, 0, -t], [t, 0, t], [-t, 0, t], [0.55, 0.85, 0.60], 26);
+    mb.quad([-larg, 0, zFundo], [larg, 0, zFundo], [larg, 0, zFrente], [-larg, 0, zFrente],
+            [0.55, 0.85, 0.60], 40);
 
     // faixas alternadas por cima, levemente tingidas e com tiling na largura
-    for (let z = -60; z < 60; z += 6) {
-        const shade = ((z / 6) & 1) ? [0.70, 0.95, 0.72] : [0.58, 0.88, 0.62];
-        mb.quad([-65, 0.012, z], [65, 0.012, z], [65, 0.012, z + 3], [-65, 0.012, z + 3], shade, 26);
+    for (let z = zFundo; z < zFrente; z += 6) {
+        const shade = ((Math.round(z / 6)) & 1) ? [0.70, 0.95, 0.72] : [0.58, 0.88, 0.62];
+        mb.quad([-larg, 0.012, z], [larg, 0.012, z], [larg, 0.012, z + 3], [-larg, 0.012, z + 3], shade, 40);
     }
 
     return mb.build();
@@ -42,16 +43,17 @@ function createRoad() {
     const mb = new MeshBuilder();
     const y = 0.035;
     const largura = 2.7;
-    const comprimento = 62;
+    const comprimento = 150;   // pista mais longa para acompanhar o chão estendido
 
     // Pista texturizada: a textura road.png já traz asfalto, bordas ciano e
     // faixa central tracejada. U vai de 0..1 na largura (encaixa as bordas)
-    // e V repete 20x ao longo do comprimento (mantém o tracejado proporcional).
+    // e V repete ao longo do comprimento (mantém o tracejado proporcional).
     const A = [-largura, y, -comprimento];
     const B = [ largura, y, -comprimento];
     const C = [ largura, y,  comprimento];
     const D = [-largura, y,  comprimento];
-    const vRep = 20;
+    const vRep = 48;
+
     mb.tri(A, B, C, [1, 1, 1], [0, 0], [1, 0], [1, vRep]);
     mb.tri(A, C, D, [1, 1, 1], [0, 0], [1, vRep], [0, vRep]);
 
