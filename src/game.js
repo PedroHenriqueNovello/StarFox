@@ -47,27 +47,27 @@ const GAME_CONFIG = {
     // --- prédios (cenário que também é obstáculo) ---
     // Spawn bem mais longe = mais profundidade (os prédios surgem pequenos
     // no horizonte e crescem ao se aproximar).
-    predioSpawnZ: -120.0,           // onde um prédio reaparece ao reciclar
+    predioSpawnZ: -180.0,           // onde um prédio reaparece ao reciclar
     predioDespawnZ: 20.0,           // ao passar disso, recicla para a frente
     faixaVoo: 6.0,                  // meia-largura do corredor livre no centro
     pontosPorPredioEvitado: 0,      // (sem bônus; são só obstáculos)
 
     // --- cenário lateral decorativo (mix urbano + natural, sem colisão) ---
-    lateralSpawnZ: -120.0,          // onde a decoração lateral reaparece
+    lateralSpawnZ: -180.0,          // onde a decoração lateral reaparece
     lateralDespawnZ: 20.0,          // ao passar disso, recicla para a frente
-    lateralPassoZ: 7.0,             // espaçamento entre props laterais
+    lateralPassoZ: 5.0,             // espaçamento entre props laterais
     lateralDistMin: 9.0,            // distância mínima do centro (fora do corredor)
-    lateralDistMax: 30.0,           // distância máxima (espalha para dar largura)
+    lateralDistMax: 55.0,           // distância máxima (espalha para dar largura)
 
     // --- inimigos ---
     inimigoVelocidade: 18.0,  // velocidade com que avançam (em +Z, em direção ao jogador)
-    inimigoSpawnZ: -110.0,    // nascem bem à frente (mais profundidade)
+    inimigoSpawnZ: -120.0,    // nascem bem à frente (mais profundidade)
     inimigoDespawnZ: 14.0,    // passou da nave: escapou
     intervaloSpawnInimigo: 1.15,
     pontosPorInimigo: 100,
 
     // --- coletáveis (anéis) ---
-    anelSpawnZ: -110.0,
+    anelSpawnZ: -120.0,
     anelDespawnZ: 14.0,
     anelVelocidade: 16.0,
     intervaloSpawnAnel: 3.4,
@@ -255,9 +255,13 @@ function inicializarLateral() {
     const c = Game.config;
     Game.lateral = [];
     for (let z = c.lateralSpawnZ; z < c.lateralDespawnZ; z += c.lateralPassoZ) {
-        // várias peças por "fatia" de Z, dos dois lados, para encher as bordas
+        // várias peças por "fatia" de Z, dos dois lados, para encher as bordas.
+        // Duas garantidas por lado + extras aleatórios = bordas bem povoadas.
+        Game.lateral.push(gerarLateral(z, -1));
         Game.lateral.push(gerarLateral(z, -1));
         Game.lateral.push(gerarLateral(z,  1));
+        Game.lateral.push(gerarLateral(z,  1));
+        if (Math.random() < 0.7) Game.lateral.push(gerarLateral(z + 2, Math.random() < 0.5 ? -1 : 1));
         if (Math.random() < 0.5) Game.lateral.push(gerarLateral(z + 3, Math.random() < 0.5 ? -1 : 1));
     }
 }
@@ -410,11 +414,42 @@ function boostGiroProgresso() {
 // SPAWN DE ENTIDADES
 // ==================================================
 
+// Três TIPOS de inimigo com características próprias (cor, tamanho, brilho,
+// velocidade e intensidade do zigue-zague). O tipo é sorteado no spawn.
+//  - caca    : padrão, vermelho, equilibrado
+//  - veloz   : menor, azul, rápido e com zigue-zague forte (difícil de mirar)
+//  - tanque  : maior, roxo, lento e mais estável (alvo grande, porém firme)
+const INIMIGO_TIPOS = {
+    caca:   { cor: [0.85, 0.22, 0.22], emissive: [0.35, 0.05, 0.05], escala: 1.0, velMult: 1.0,  zig: 0.8 },
+    veloz:  { cor: [0.25, 0.55, 0.95], emissive: [0.08, 0.22, 0.45], escala: 0.7, velMult: 1.55, zig: 1.8 },
+    tanque: { cor: [0.65, 0.30, 0.80], emissive: [0.28, 0.10, 0.38], escala: 1.5, velMult: 0.7,  zig: 0.3 },
+};
+
+function sortearTipoInimigo() {
+    const r = Math.random();
+    // pesos: caca 0.5, veloz 0.3, tanque 0.2
+    if (r < 0.5) return "caca";
+    if (r < 0.8) return "veloz";
+    return "tanque";
+}
+
 function spawnInimigo() {
     const c = Game.config;
+    const nome = sortearTipoInimigo();
+    const t = INIMIGO_TIPOS[nome];
     const x = (Math.random() * 2 - 1) * (c.limiteX - 0.5);
     const y = c.alturaMin + Math.random() * (c.alturaMax - c.alturaMin);
-    Game.inimigos.push({ x, y, z: c.inimigoSpawnZ, vivo: true, fase: Math.random() * 6.28 });
+    Game.inimigos.push({
+        x, y, z: c.inimigoSpawnZ,
+        vivo: true,
+        fase: Math.random() * 6.28,
+        tipo: nome,
+        cor: t.cor,
+        emissive: t.emissive,
+        escala: t.escala,
+        velMult: t.velMult,
+        zig: t.zig,
+    });
 }
 
 function spawnAnel() {
@@ -545,9 +580,9 @@ function atualizarSpawns(dt) {
 function atualizarInimigos(dt) {
     const c = Game.config;
     for (const e of Game.inimigos) {
-        e.z += c.inimigoVelocidade * dt;
-        // leve zigue-zague para dificultar a mira
-        e.x += Math.sin(Game.tempo * 2 + e.fase) * 0.8 * dt;
+        e.z += c.inimigoVelocidade * (e.velMult || 1.0) * dt;
+        // zigue-zague por tipo (veloz balança mais; tanque quase reto)
+        e.x += Math.sin(Game.tempo * 2 + e.fase) * (e.zig !== undefined ? e.zig : 0.8) * dt;
     }
 
     // inimigos que passaram da nave sem serem destruídos = escaparam (penalidade)
@@ -612,7 +647,8 @@ function resolverColisoes() {
         if (tiro.consumido) continue;
         for (const e of Game.inimigos) {
             if (!e.vivo) continue;
-            if (colide(tiro.x, tiro.y, tiro.z, c.raioTiro, e.x, e.y, e.z, c.raioInimigo)) {
+            const rE = c.raioInimigo * (e.escala || 1.0);   // raio escala com o tipo
+            if (colide(tiro.x, tiro.y, tiro.z, c.raioTiro, e.x, e.y, e.z, rE)) {
                 e.vivo = false;
                 tiro.consumido = true;
                 Game.pontuacao += c.pontosPorInimigo;
@@ -628,7 +664,8 @@ function resolverColisoes() {
     // 2) NAVE x INIMIGO -> perde vida (salvo durante boost = desvio), explode inimigo
     for (const e of Game.inimigos) {
         if (!e.vivo) continue;
-        if (colide(n.x, n.y, n.z, c.raioNave, e.x, e.y, e.z, c.raioInimigo)) {
+        const rE = c.raioInimigo * (e.escala || 1.0);   // raio escala com o tipo
+        if (colide(n.x, n.y, n.z, c.raioNave, e.x, e.y, e.z, rE)) {
             e.vivo = false;
             criarExplosao(e.x, e.y, e.z);
             if (!boostAtivo()) {

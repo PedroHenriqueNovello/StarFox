@@ -18,18 +18,18 @@ function createGround() {
     const mb = new MeshBuilder();
     // Chão bem maior: largo (para caber a decoração lateral espalhada) e
     // longo para trás (para cobrir o spawn distante em Z ~ -120/-140).
-    const larg = 90;    // meia-largura em X
-    const zFrente = 40; // até onde vai atrás da nave (+Z)
-    const zFundo  = -150; // até onde vai à frente (-Z)
+    const larg = 140;    // meia-largura em X (bem largo: some além da névoa)
+    const zFrente = 60;  // até onde vai atrás da nave (+Z)
+    const zFundo  = -240; // até onde vai à frente (-Z): esconde o limite distante
 
     // gramado base: textura repetida (tiling) muitas vezes para não esticar
     mb.quad([-larg, 0, zFundo], [larg, 0, zFundo], [larg, 0, zFrente], [-larg, 0, zFrente],
-            [0.55, 0.85, 0.60], 40);
+            [0.55, 0.85, 0.60], 64);
 
     // faixas alternadas por cima, levemente tingidas e com tiling na largura
     for (let z = zFundo; z < zFrente; z += 6) {
         const shade = ((Math.round(z / 6)) & 1) ? [0.70, 0.95, 0.72] : [0.58, 0.88, 0.62];
-        mb.quad([-larg, 0.012, z], [larg, 0.012, z], [larg, 0.012, z + 3], [-larg, 0.012, z + 3], shade, 40);
+        mb.quad([-larg, 0.012, z], [larg, 0.012, z], [larg, 0.012, z + 3], [-larg, 0.012, z + 3], shade, 64);
     }
 
     return mb.build();
@@ -43,7 +43,7 @@ function createRoad() {
     const mb = new MeshBuilder();
     const y = 0.035;
     const largura = 2.7;
-    const comprimento = 150;   // pista mais longa para acompanhar o chão estendido
+    const comprimento = 240;   // pista mais longa para acompanhar o chão estendido
 
     // Pista texturizada: a textura road.png já traz asfalto, bordas ciano e
     // faixa central tracejada. U vai de 0..1 na largura (encaixa as bordas)
@@ -52,7 +52,7 @@ function createRoad() {
     const B = [ largura, y, -comprimento];
     const C = [ largura, y,  comprimento];
     const D = [-largura, y,  comprimento];
-    const vRep = 48;
+    const vRep = 76;
 
     mb.tri(A, B, C, [1, 1, 1], [0, 0], [1, 0], [1, vRep]);
     mb.tri(A, C, D, [1, 1, 1], [0, 0], [1, vRep], [0, vRep]);

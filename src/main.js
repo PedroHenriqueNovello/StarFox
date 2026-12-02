@@ -68,7 +68,7 @@ uniform vec3  u_lightDir0;     // direção da luz direcional (do sol para a cen
 uniform vec3  u_lightColor0;   // cor/intensidade do sol
 uniform float u_lightOn0;      // 1.0 = ligada, 0.0 = desligada
 
-// --- Holofote: agora é um SPOTLIGHT (farol) com posição, direção e cone ---
+// --- Holofote: um SPOTLIGHT (farol) com posição, direção e cone ---
 uniform vec3  u_lightPos1;     // posição do farol (nariz da nave)
 uniform vec3  u_lightColor1;   // cor/intensidade do farol
 uniform float u_lightOn1;      // 1.0 = ligado, 0.0 = desligado
@@ -76,22 +76,16 @@ uniform vec3  u_spotDir;       // direção para onde o farol aponta (frente da 
 uniform float u_spotCosInner;  // cosseno do ângulo interno do cone (cheio)
 uniform float u_spotCosOuter;  // cosseno do ângulo externo do cone (borda)
 
-// --- Luzes de TIRO (lasers): luzes pontuais curtas, sem cone ---
-// Cada tiro ativo (até MAX_LASERS mais próximos da câmera) ilumina o que
-// está em volta com atenuação por distância, reforçando o clima noturno
-// quando o Sol está desligado.
-#define MAX_LASERS 6
-uniform vec3  u_laserPos[MAX_LASERS];   // posições dos tiros mais próximos
-uniform vec3  u_laserColor;             // cor da luz do laser (ex.: verde)
-uniform int   u_laserCount;             // quantos tiros ativos enviar (0..MAX_LASERS)
+// --- Luz 2: PONTUAL do arco mais próximo (ilumina o entorno de verdade) ---
+uniform vec3  u_pointPos;      // posição do arco mais próximo
+uniform vec3  u_pointColor;    // cor/intensidade da luz do arco
+uniform float u_pointOn;       // 1.0 = há um arco próximo iluminando
+
+// --- EMISSÃO: brilho próprio do objeto (não depende das luzes da cena) ---
+uniform vec3  u_emissive;      // cor emitida (ex.: inimigo/arco/janela aceso)
 
 uniform vec3  u_ambient;       // luz ambiente geral
 uniform float u_fogOn;         // 1.0 = névoa ligada
-
-// Emissão própria do objeto: objetos "luminosos" (ex.: o laser) somam sua
-// cor direto no resultado final, então continuam brilhando mesmo com o Sol
-// e o farol desligados.
-uniform float u_emissive;      // 0.0 = normal, >0.0 = quanto a cor base brilha sozinha
 
 out vec4 outColor;
 
@@ -109,7 +103,6 @@ void main() {
     vec3 light = u_ambient;
 
     // ---------- LUZ 0: SOL (direcional) ----------
-    // direção fixa, não depende da posição do fragmento
     vec3 L0  = normalize(u_lightDir0);
     float d0 = max(dot(n, L0), 0.0);
     vec3 h0  = normalize(L0 + toCamera);
@@ -117,15 +110,12 @@ void main() {
     light += u_lightOn0 * (d0 * u_lightColor0 + s0 * u_lightColor0);
 
     // ---------- LUZ 1: HOLOFOTE (SPOTLIGHT que sai da nave) ----------
-    // Tem posição (nariz da nave), direção (frente) e um CONE de abertura.
-    // Fora do cone não ilumina; na borda do cone a luz some suavemente.
     vec3  toL1 = u_lightPos1 - vWorldPos;      // do fragmento para o farol
     float dist1 = length(toL1);
     vec3  L1   = toL1 / max(dist1, 0.001);     // direção fragmento -> farol
     float d1   = max(dot(n, L1), 0.0);
     float att1 = 1.0 / (1.0 + 0.008 * dist1 + 0.0012 * dist1 * dist1);
 
-    // fator do cone: ângulo entre a direção do farol e a direção farol->fragmento
     vec3  spot = normalize(u_spotDir);
     float cosAng = dot(normalize(-toL1), spot);     // -toL1 = farol -> fragmento
     float cone = smoothstep(u_spotCosOuter, u_spotCosInner, cosAng);
@@ -134,25 +124,15 @@ void main() {
     float s1   = pow(max(dot(n, h1), 0.0), 48.0) * 0.6;
     light += u_lightOn1 * cone * att1 * (d1 * u_lightColor1 + s1 * u_lightColor1);
 
-    // ---------- LUZES DE TIRO (lasers) ----------
-    // Cada tiro é uma luz pontual curta: difusa + atenuação por distância,
-    // sem cone. Só SOMA ao resultado (nunca substitui Sol/farol). Alcance
-    // curto via atenuação forte, para iluminar só o que está perto do tiro.
-    for (int i = 0; i < MAX_LASERS; i++) {
-        if (i >= u_laserCount) break;
-        vec3  toL  = u_laserPos[i] - vWorldPos;
-        float dist = length(toL);
-        vec3  L    = toL / max(dist, 0.001);
-        float d    = max(dot(n, L), 0.0);
-        float att  = 1.0 / (1.0 + 0.15 * dist + 0.08 * dist * dist);
-        light += att * d * u_laserColor;
-    }
+    // ---------- LUZ 2: PONTUAL do arco mais próximo ----------
+    vec3  toL2 = u_pointPos - vWorldPos;
+    float dist2 = length(toL2);
+    vec3  L2   = toL2 / max(dist2, 0.001);
+    float d2   = max(dot(n, L2), 0.0);
+    float att2 = 1.0 / (1.0 + 0.05 * dist2 + 0.01 * dist2 * dist2);
+    light += u_pointOn * att2 * d2 * u_pointColor;
 
     // ---------- COR BASE DO MATERIAL ----------
-    // Quando o objeto tem textura, a cor do pixel vem da imagem amostrada
-    // em vTexCoord. A cor por vértice (vColor) é misturada por u_texMix
-    // para dar tom (ex.: tingir levemente o metal), e a iluminação é
-    // aplicada por cima -> textura + iluminação integradas.
     vec3 base;
     if (u_useTexture > 0.5) {
         // rola a UV no chão/pista para dar sensação de movimento para frente
@@ -163,22 +143,19 @@ void main() {
         base = vColor;
     }
 
-    vec3 color = base * u_colorTint * light;
+    // cor iluminada + EMISSÃO (brilho próprio somado por cima da iluminação,
+    // então o objeto aparece mesmo com o Sol desligado / ambiente baixa)
+    vec3 color = base * u_colorTint * light + u_emissive;
 
-    // emissão própria: objetos luminosos (laser) brilham mesmo sem luz
-    // externa, somando a cor base por cima da iluminação.
-    color += base * u_colorTint * u_emissive;
-
-    // névoa: durante o dia fica azul-clara; com o Sol desligado,
-    // fica escura, com aparência de noite
+    // névoa: de dia fica azul-clara; com o Sol desligado, fica escura (noite)
     if (u_fogOn > 0.5) {
         float dist = length(u_cameraPos - vWorldPos);
         float fog = clamp((dist - 55.0) / 90.0, 0.0, 1.0);
 
-        vec3 daySkyColor = vec3(0.46, 0.70, 0.92);
+        vec3 daySkyColor   = vec3(0.46, 0.70, 0.92);
         vec3 nightSkyColor = vec3(0.02, 0.04, 0.10);
 
-        // u_lightOn0 vale 1 quando o Sol está ligado e 0 quando está desligado
+        // u_lightOn0 = 1 com Sol ligado, 0 desligado
         vec3 skyColor = mix(nightSkyColor, daySkyColor, u_lightOn0);
 
         color = mix(color, skyColor, fog);
@@ -406,21 +383,13 @@ const uLightOn1     = gl.getUniformLocation(program, "u_lightOn1");
 const uSpotDir      = gl.getUniformLocation(program, "u_spotDir");
 const uSpotCosInner = gl.getUniformLocation(program, "u_spotCosInner");
 const uSpotCosOuter = gl.getUniformLocation(program, "u_spotCosOuter");
+const uPointPos     = gl.getUniformLocation(program, "u_pointPos");
+const uPointColor   = gl.getUniformLocation(program, "u_pointColor");
+const uPointOn      = gl.getUniformLocation(program, "u_pointOn");
+const uEmissive     = gl.getUniformLocation(program, "u_emissive");
 const uAmbient      = gl.getUniformLocation(program, "u_ambient");
 const uFogOn        = gl.getUniformLocation(program, "u_fogOn");
 
-// uniforms das luzes de tiro (lasers) e da emissão própria
-const uLaserColor = gl.getUniformLocation(program, "u_laserColor");
-const uLaserCount = gl.getUniformLocation(program, "u_laserCount");
-const uLaserPos   = gl.getUniformLocation(program, "u_laserPos");
-const uEmissive   = gl.getUniformLocation(program, "u_emissive");
-
-// cor da luz do laser (mesmo verde do tiro); emissão padrão desligada
-const LASER_LIGHT_COLOR = [0.30, 1.00, 0.45];
-const MAX_LASERS = 6;   // deve bater com o #define do shader
-gl.uniform3fv(uLaserColor, LASER_LIGHT_COLOR);
-gl.uniform1i(uLaserCount, 0);
-gl.uniform1f(uEmissive, 0.0);
 
 function drawObject(object) {
 
@@ -443,8 +412,9 @@ function drawObject(object) {
     const tint = object.tint || [1, 1, 1];
     gl.uniform3fv(uColorTint, tint);
 
-    // emissão própria (laser brilha sozinho); padrão 0 = sem emissão
-    gl.uniform1f(uEmissive, object.emissive || 0.0);
+    // emissão por objeto (vec3): preto [0,0,0] = sem brilho próprio
+    const emis = object.emissive || [0, 0, 0];
+    gl.uniform3fv(uEmissive, emis);
 
     gl.bindVertexArray(object.vao);
     gl.drawArrays(gl.TRIANGLES, 0, object.count);
@@ -482,8 +452,41 @@ const lights = {
     // ambiente mais baixa: a cena fica em penumbra para o feixe do farol
     // aparecer bem (o Sol, na tecla Z, devolve o "dia" para comparação).
     ambient: [0.12, 0.13, 0.17],
-    fog: true
+    fog: true 
 };
+
+// ==================================================
+// EMISSÃO (glow próprio) e luz do arco
+// --------------------------------------------------
+// Cores somadas direto no resultado final: o objeto "acende" mesmo com o
+// Sol desligado. Valores baixos (0..1) para não estourar o branco.
+// ==================================================
+const EMISSAO = {
+    anel:    [0.60, 0.48, 0.08],   // dourado quente
+    poste:   [0.55, 0.50, 0.22],   // lâmpada amarela
+    janela:  [0.10, 0.14, 0.20],   // janelas de prédio levemente acesas (sutil)
+};
+
+// cor da luz pontual emitida pelo arco mais próximo (ilumina o entorno)
+const LUZ_ARCO = [1.4, 1.15, 0.35];
+
+// devolve o anel mais próximo à FRENTE da nave (ou null se não houver),
+// para servir de luz pontual que acende o caminho ao atravessar.
+function arcoMaisProximo(naveWorld) {
+    let melhor = null;
+    let menorDist = Infinity;
+    for (const r of Game.aneis) {
+        // só considera arcos ainda à frente ou bem perto da nave
+        if (r.z > naveWorld[2] + 4) continue;
+        const dx = r.x - naveWorld[0];
+        const dy = r.y - naveWorld[1];
+        const dz = r.z - naveWorld[2];
+        const d2 = dx*dx + dy*dy + dz*dz;
+        if (d2 < menorDist) { menorDist = d2; melhor = r; }
+    }
+    // só ilumina se estiver razoavelmente perto (evita luz "fantasma" longe)
+    return (melhor && menorDist < 40 * 40) ? melhor : null;
+}
 
 // ==================================================
 // CÂMERAS (múltiplas configurações alternáveis)
@@ -705,7 +708,7 @@ function render() {
     const view = lookAt(cam.eye, cam.target, cam.up);
 
     // PROJEÇÃO PERSPECTIVA aplicada na cena
-    const proj = perspective(Math.PI / 4, canvas.width / canvas.height, 0.1, 320);
+    const proj = perspective(Math.PI / 4, canvas.width / canvas.height, 0.1, 480);
 
     gl.uniformMatrix4fv(uView, false, view);
     gl.uniformMatrix4fv(uProjection, false, proj);
@@ -723,13 +726,18 @@ function render() {
     gl.uniform1f(uSpotCosInner,  lights.holofote.cosInner);
     gl.uniform1f(uSpotCosOuter,  lights.holofote.cosOuter);
 
+    // ---- LUZ 2: arco (anel) mais próximo à frente ilumina o entorno ----
+    const arco = arcoMaisProximo(naveWorld);
+    if (arco) {
+        gl.uniform3fv(uPointPos, [arco.x, arco.y, arco.z]);
+        gl.uniform3fv(uPointColor, LUZ_ARCO);
+        gl.uniform1f(uPointOn, 1.0);
+    } else {
+        gl.uniform1f(uPointOn, 0.0);
+    }
+
     gl.uniform3fv(uAmbient, lights.ambient);
     gl.uniform1f(uFogOn,    lights.fog ? 1.0 : 0.0);
-
-    // ---- LUZES DE TIRO: envia os tiros mais próximos da câmera ----
-    // Arrays de luz pesam por fragmento, então limitamos a MAX_LASERS tiros.
-    // Ordenamos por distância à câmera e mandamos só os mais próximos.
-    enviarLuzesDeTiro(cam.eye);
 
     // ---- rolagem da textura do chão/pista (sensação de movimento) ----
     // V repete muitas vezes (chão uvScale=26, pista vRep=20); dividimos o
@@ -804,9 +812,11 @@ function render() {
 
 function desenharLateral() {
     for (const l of Game.lateral) {
-        const obj = lateralObjs[l.tipo];
+                const obj = lateralObjs[l.tipo];
         if (!obj) continue;
         obj.tint = l.cor;
+        // postes acendem (emissão); demais peças ficam sem brilho próprio
+        obj.emissive = (l.tipo === "poste") ? EMISSAO.poste : null;
 
         // ordem: escala -> giro (Y) -> translação (posição no mundo)
         let m = m4.identity();
@@ -816,10 +826,12 @@ function desenharLateral() {
         obj.modelTransform = m;
         drawObject(obj);
         obj.tint = null;
+        obj.emissive = null;
     }
 }
 
 function desenharPredios() {
+    buildingObj.emissive = EMISSAO.janela;   // leve brilho de janelas acesas
     for (const p of Game.predios) {
         buildingObj.tint = p.cor;   // cor da construção (variação visual)
 
@@ -831,6 +843,7 @@ function desenharPredios() {
         drawObject(buildingObj);
     }
     buildingObj.tint = null;   // restaura para não afetar outros desenhos
+    buildingObj.emissive = null;
 }
 
 // ==================================================
@@ -841,32 +854,6 @@ function desenharPredios() {
 // Monta e envia ao shader as posições dos tiros que viram "luz pontual".
 // Para não estourar os uniforms nem o custo por pixel, só enviamos os
 // MAX_LASERS tiros mais próximos da câmera (ordenados por distância).
-function enviarLuzesDeTiro(eye) {
-    const tiros = Game.tiros;
-    if (!tiros || tiros.length === 0) {
-        gl.uniform1i(uLaserCount, 0);
-        return;
-    }
-
-    // calcula a distância² de cada tiro à câmera e ordena (mais perto primeiro)
-    const porDistancia = tiros.map(t => {
-        const dx = t.x - eye[0], dy = t.y - eye[1], dz = t.z - eye[2];
-        return { t, d2: dx * dx + dy * dy + dz * dz };
-    }).sort((a, b) => a.d2 - b.d2);
-
-    const n = Math.min(MAX_LASERS, porDistancia.length);
-    const dados = new Float32Array(MAX_LASERS * 3);
-    for (let i = 0; i < n; i++) {
-        const t = porDistancia[i].t;
-        dados[i * 3 + 0] = t.x;
-        dados[i * 3 + 1] = t.y;
-        dados[i * 3 + 2] = t.z;
-    }
-
-    gl.uniform3fv(uLaserPos, dados);
-    gl.uniform1i(uLaserCount, n);
-}
-
 function desenharEntidadesDeJogo() {
 
     // tiros (lasers)
@@ -877,23 +864,25 @@ function desenharEntidadesDeJogo() {
         drawObject(laserObj);
     }
 
-    // inimigos (caça virado para a nave, com leve balanço)
-    // Ordem de chamadas: as PRIMEIRAS são aplicadas ao vértice primeiro.
-    // O modelo tem o nariz em -Z e o inimigo avança em +Z (em direção à
-    // nave), então giramos 180° em Y para o nariz ENCARAR a nave. Em vez do
-    // giro contínuo antigo, aplicamos um leve balanço (roll/yaw) que combina
-    // com o zigue-zague do movimento, dando vida sem perder a "frente".
+    // inimigos (giram no próprio eixo para dar vida). Cada inimigo tem tipo
+    // com cor, tamanho e brilho (emissão) próprios — vindos de Game.inimigos.
     for (const e of Game.inimigos) {
-        const balanco = Math.sin(time * 2.0 + e.fase);
+        enemyObj.tint = e.cor || [1, 1, 1];
+        enemyObj.emissive = e.emissive || null;
+        const s = e.escala || 1.0;
         let m = m4.identity();
-        m = m4.zRotate(m, balanco * 0.25);          // leve inclinação lateral
-        m = m4.yRotate(m, Math.PI + balanco * 0.12); // vira para a nave (+Z) + leve guinada
+        m = m4.scale(m, s, s, s);                   // tamanho por tipo
+        m = m4.yRotate(m, time * 1.5 + e.fase);     // rotação local
         m = m4.translate(m, e.x, e.y, e.z);         // posição no mundo (aplicada por último)
         enemyObj.modelTransform = m;
         drawObject(enemyObj);
     }
+    enemyObj.tint = null;
+    enemyObj.emissive = null;
 
-    // anéis de bônus (coletáveis): deita o anel de frente e gira
+    // anéis de bônus (coletáveis): deita o anel de frente e gira.
+    // Brilham (emissão dourada) para serem bem visíveis no escuro.
+    ringObj.emissive = EMISSAO.anel;
     for (const r of Game.aneis) {
         let m = m4.identity();
         m = m4.xRotate(m, Math.PI / 2);   // deixa o anel "de frente" para a nave
@@ -902,11 +891,15 @@ function desenharEntidadesDeJogo() {
         ringObj.modelTransform = m;
         drawObject(ringObj);
     }
+    ringObj.emissive = null;
 
-    // explosões (crescem e somem)
+
+    // explosões (crescem e somem). Brilham e esmaecem conforme desaparecem.
     for (const ex of Game.explosoes) {
         const prog = ex.t / ex.duracao;          // 0 -> 1
         const escala = 0.5 + prog * 1.8;
+        const fade = 1.0 - prog;                 // brilho some com o tempo
+        explosionObj.emissive = [1.4 * fade, 0.7 * fade, 0.2 * fade];
         let m = m4.identity();
         m = m4.scale(m, escala, escala, escala);
         m = m4.yRotate(m, prog * 6.0);
@@ -914,6 +907,7 @@ function desenharEntidadesDeJogo() {
         explosionObj.modelTransform = m;
         drawObject(explosionObj);
     }
+    explosionObj.emissive = null;
 }
 
 // ==================================================
