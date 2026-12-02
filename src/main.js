@@ -81,6 +81,13 @@ uniform vec3  u_pointPos;      // posição do arco mais próximo
 uniform vec3  u_pointColor;    // cor/intensidade da luz do arco
 uniform float u_pointOn;       // 1.0 = há um arco próximo iluminando
 
+// --- Luzes de TIRO (lasers): cada tiro ilumina o entorno por perto ---
+// Enviamos só os MAX_LASERS tiros mais próximos da câmera para não pesar.
+#define MAX_LASERS 6
+uniform vec3  u_laserPos[MAX_LASERS];   // posições dos tiros (mundo)
+uniform vec3  u_laserColor;             // cor da luz dos tiros (verde)
+uniform int   u_laserCount;             // quantos tiros ativos (0..MAX_LASERS)
+
 // --- EMISSÃO: brilho próprio do objeto (não depende das luzes da cena) ---
 uniform vec3  u_emissive;      // cor emitida (ex.: inimigo/arco/janela aceso)
 
@@ -131,6 +138,20 @@ void main() {
     float d2   = max(dot(n, L2), 0.0);
     float att2 = 1.0 / (1.0 + 0.05 * dist2 + 0.01 * dist2 * dist2);
     light += u_pointOn * att2 * d2 * u_pointColor;
+
+    // ---------- LUZES DE TIRO (lasers) ----------
+    // Cada tiro é uma luz pontual de alcance CURTO (atenuação forte): só
+    // ilumina o que está logo ao redor, "acendendo o caminho" no escuro.
+    // Só SOMA ao resultado — nunca substitui Sol/farol.
+    for (int i = 0; i < MAX_LASERS; i++) {
+        if (i >= u_laserCount) break;
+        vec3  toLz = u_laserPos[i] - vWorldPos;
+        float distz = length(toLz);
+        vec3  Lz   = toLz / max(distz, 0.001);
+        float dz   = max(dot(n, Lz), 0.0);
+        float attz = 1.0 / (1.0 + 0.15 * distz + 0.08 * distz * distz);
+        light += attz * dz * u_laserColor;
+    }
 
     // ---------- COR BASE DO MATERIAL ----------
     vec3 base;
@@ -388,6 +409,9 @@ const uPointPos     = gl.getUniformLocation(program, "u_pointPos");
 const uPointColor   = gl.getUniformLocation(program, "u_pointColor");
 const uPointOn      = gl.getUniformLocation(program, "u_pointOn");
 const uEmissive     = gl.getUniformLocation(program, "u_emissive");
+const uLaserPos     = gl.getUniformLocation(program, "u_laserPos");
+const uLaserColor   = gl.getUniformLocation(program, "u_laserColor");
+const uLaserCount   = gl.getUniformLocation(program, "u_laserCount");
 const uAmbient      = gl.getUniformLocation(program, "u_ambient");
 const uFogOn        = gl.getUniformLocation(program, "u_fogOn");
 
@@ -473,6 +497,12 @@ const EMISSAO = {
 // cor da luz pontual emitida pelo arco mais próximo (ilumina o entorno)
 const LUZ_ARCO = [1.4, 1.15, 0.35];
 
+// --- luzes de tiro ---
+const MAX_LASERS = 6;                       // deve bater com o #define do shader
+const LASER_LUZ_COR = [0.5, 1.4, 0.6];      // verde que os tiros emitem
+// buffer reaproveitado todo frame (evita alocar): MAX_LASERS * 3 floats
+const laserPosBuffer = new Float32Array(MAX_LASERS * 3);
+
 // devolve o anel mais próximo à FRENTE da nave (ou null se não houver),
 // para servir de luz pontual que acende o caminho ao atravessar.
 function arcoMaisProximo(naveWorld) {
@@ -489,6 +519,41 @@ function arcoMaisProximo(naveWorld) {
     }
     // só ilumina se estiver razoavelmente perto (evita luz "fantasma" longe)
     return (melhor && menorDist < 40 * 40) ? melhor : null;
+}
+
+// Envia ao shader as luzes de tiro: os MAX_LASERS tiros mais próximos da
+// câmera (ordenados por distância). Cada um vira uma luz pontual curta.
+function enviarLuzesDeTiro(eye) {
+    const tiros = Game.tiros;
+    gl.uniform3fv(uLaserColor, LASER_LUZ_COR);
+
+    if (!tiros || tiros.length === 0) {
+        gl.uniform1i(uLaserCount, 0);
+        return;
+    }
+
+    const ordenados = tiros
+        .map(t => {
+            const dx = t.x - eye[0], dy = t.y - eye[1], dz = t.z - eye[2];
+            return { t, d2: dx*dx + dy*dy + dz*dz };
+        })
+        .sort((a, b) => a.d2 - b.d2);
+
+    const n = Math.min(MAX_LASERS, ordenados.length);
+    for (let i = 0; i < n; i++) {
+        const t = ordenados[i].t;
+        laserPosBuffer[i*3 + 0] = t.x;
+        laserPosBuffer[i*3 + 1] = t.y;
+        laserPosBuffer[i*3 + 2] = t.z;
+    }
+    for (let i = n; i < MAX_LASERS; i++) {
+        laserPosBuffer[i*3 + 0] = 0;
+        laserPosBuffer[i*3 + 1] = 0;
+        laserPosBuffer[i*3 + 2] = 0;
+    }
+
+    gl.uniform3fv(uLaserPos, laserPosBuffer);
+    gl.uniform1i(uLaserCount, n);
 }
 
 // ==================================================
@@ -738,6 +803,8 @@ function render() {
     } else {
         gl.uniform1f(uPointOn, 0.0);
     }
+        // ---- LUZES DE TIRO: cada tiro acende o caminho ao redor ----
+    enviarLuzesDeTiro(cam.eye);
 
     gl.uniform3fv(uAmbient, lights.ambient);
     gl.uniform1f(uFogOn,    lights.fog ? 1.0 : 0.0);
