@@ -345,7 +345,8 @@ road.scroll   = true;
 // Uma única malha por tipo é reutilizada para desenhar várias instâncias
 // (cada tiro/inimigo/anel/prédio só muda a matriz de modelo).
 const laserObj     = createSceneObject(createLaser());
-laserObj.emissive  = 1.0;   // o tiro brilha sozinho (não depende de Sol/farol)
+// o tiro brilha sozinho (emissão = vec3 verde), não depende de Sol/farol
+laserObj.emissive  = [0.25, 0.85, 0.35];
 const enemyObj     = createSceneObject(createEnemy());
 const ringObj      = createSceneObject(createRing());
 const explosionObj = createSceneObject(createExplosion());
@@ -408,12 +409,14 @@ function drawObject(object) {
     // só o chão e a pista rolam a textura (sensação de movimento)
     gl.uniform1f(uUseScroll, object.scroll ? 1.0 : 0.0);
 
-    // tinta por objeto (branco = sem alteração)
-    const tint = object.tint || [1, 1, 1];
+    // tinta por objeto (vec3) — garante array de exatamente 3 números
+    let tint = object.tint;
+    if (!Array.isArray(tint) || tint.length !== 3) tint = [1, 1, 1];
     gl.uniform3fv(uColorTint, tint);
 
-    // emissão por objeto (vec3): preto [0,0,0] = sem brilho próprio
-    const emis = object.emissive || [0, 0, 0];
+    // emissão por objeto (vec3) — garante array de exatamente 3 números
+    let emis = object.emissive;
+    if (!Array.isArray(emis) || emis.length !== 3) emis = [0, 0, 0];
     gl.uniform3fv(uEmissive, emis);
 
     gl.bindVertexArray(object.vao);
