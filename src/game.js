@@ -761,41 +761,34 @@ function colideEsferaCaixa(nave, minX, maxX, minY, maxY, minZ, maxZ, raio) {
 }
 
 // ==================================================
-// COLISÃO NA ABERTURA: nave x MONTANHA-PORTAL (silhueta)
-// A nave está DENTRO da montanha se, na faixa de Z do portão, estiver abaixo
-// da silhueta na sua posição X. Passar pelo VÃO (silhueta baixa) é seguro.
+// COLISÃO NA ABERTURA: nave x MONTANHA-PORTAL (com TÚNEL central)
+// A montanha bloqueia TODO o corredor, menos o TÚNEL no meio. A nave passa
+// se, na faixa de Z do portão, estiver DENTRO do vão:
+//     |x| < portalVaoMeia   E   y < portalVaoAltura
+// Fora disso (laterais ou alto demais), bate e perde uma vida.
 // ==================================================
-function alturaPicoPortal(x) {
-    const c = Game.config;
-    if (Math.abs(x) < c.portalValeMeia) return 0;
-    let alt = 0;
-    const meiaBase = c.portalPicoLargura / 2;
-    for (const pk of c.portalPicos) {
-        const dist = Math.abs(x - pk.x);
-        if (dist < meiaBase) {
-            const h = pk.h * (1 - dist / meiaBase);
-            if (h > alt) alt = h;
-        }
-    }
-    return alt;
-}
-
 function resolverColisoesAbertura() {
     const c = Game.config;
     const n = Game.nave;
     const p = Game.portal;
     if (!p || Game.invulnDano > 0 || boostAtivo()) return;
 
+    // só colide quando a montanha está alinhada com a nave (faixa de Z)
     const dz = Math.abs(p.z - n.z);
     if (dz > c.portalProf / 2 + c.raioNave) return;
 
-    const hPico = alturaPicoPortal(n.x);
-    if (hPico > 0 && n.y < hPico + c.portalRaioColisao) {
-        Game.vidas -= 1;
-        Game.invulnDano = 1.0;
-        criarExplosao(n.x, Math.max(c.alturaMin, n.y), n.z - 0.5);
-    }
+    // dentro do túnel central? então passa livre
+    const r = c.portalRaioColisao;
+    const noTunel = Math.abs(n.x) < (c.portalVaoMeia - r) &&
+                    n.y < (c.portalVaoAltura - r);
+    if (noTunel) return;
+
+    // fora do túnel = bateu na montanha
+    Game.vidas -= 1;
+    Game.invulnDano = 1.0;
+    criarExplosao(n.x, Math.max(c.alturaMin, n.y), n.z - 0.5);
 }
+
 
 
 // ==================================================

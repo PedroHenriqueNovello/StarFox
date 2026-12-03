@@ -481,8 +481,46 @@ const lights = {
     // ambiente mais baixa: a cena fica em penumbra para o feixe do farol
     // aparecer bem (o Sol, na tecla Z, devolve o "dia" para comparação).
     ambient: [0.12, 0.13, 0.17],
-    fog: true 
+    fog: true,
+
+    // ---- CICLO DIA/NOITE ----
+    // fatorDia: 1 = dia pleno, 0 = noite plena (transição contínua).
+    // cicloAuto: o tempo passa sozinho (tecla T liga/desliga).
+    // Z força alternar dia<->noite instantaneamente (define o alvo).
+    fatorDia: 1.0,
+    fatorDiaAlvo: 1.0,
+    cicloAuto: true,
+    cicloFase: Math.PI / 2,
 };
+
+// duração de um ciclo completo dia->noite->dia (segundos)
+const CICLO_DURACAO = 60;
+
+// cores-chave interpoladas por fatorDia (0=noite, 1=dia)
+const SOL_COR_DIA    = [0.95, 0.90, 0.75];
+const AMBIENTE_DIA   = [0.45, 0.47, 0.52];
+const AMBIENTE_NOITE = [0.10, 0.11, 0.16];
+const CEU_DIA        = [0.46, 0.70, 0.92];
+const CEU_NOITE      = [0.02, 0.04, 0.10];
+
+function lerp3(a, b, t) {
+    return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];
+}
+
+// avança o ciclo dia/noite e atualiza fatorDia + cores derivadas
+function atualizarCicloDiaNoite(dt) {
+    if (lights.cicloAuto) {
+        lights.cicloFase += (Math.PI * 2 / CICLO_DURACAO) * dt;
+        lights.fatorDia = 0.5 + 0.5 * Math.sin(lights.cicloFase);
+    } else {
+        lights.fatorDia += (lights.fatorDiaAlvo - lights.fatorDia) * Math.min(1, dt * 3);
+    }
+
+    const f = lights.fatorDia;
+    lights.ambient = lerp3(AMBIENTE_NOITE, AMBIENTE_DIA, f);
+    lights.ceuCor  = lerp3(CEU_NOITE, CEU_DIA, f);
+    lights.holofote.on = (f < 0.45);   // farol acende à noite
+}
 
 // ==================================================
 // EMISSÃO (glow próprio) e luz do arco
@@ -623,8 +661,19 @@ window.addEventListener("keydown", (e) => {
         case "Digit4": camMode = 3; break;
         case "KeyC":   camMode = (camMode + 1) % CAM_NAMES.length; break;
 
-        // ---- liga/desliga fontes de luz ----
-        case "KeyZ": lights.sol.on      = !lights.sol.on;      break;
+        // ---- DIA/NOITE ----
+        case "KeyZ":
+            lights.cicloAuto = false;
+            lights.fatorDiaAlvo = (lights.fatorDia > 0.5) ? 0.0 : 1.0;
+            break;
+        case "KeyT":
+            lights.cicloAuto = !lights.cicloAuto;
+            if (lights.cicloAuto) {
+                lights.cicloFase = Math.asin(Math.max(-1, Math.min(1, (lights.fatorDia - 0.5) / 0.5)));
+            }
+            break;
+
+        // ---- outras luzes ----
         case "KeyX": lights.holofote.on = !lights.holofote.on; break;
         case "KeyF": lights.fog         = !lights.fog;         break;
     }
@@ -639,9 +688,11 @@ window.addEventListener("keydown", (e) => {
 function updateHud() {
     const hud = document.getElementById("hud");
     if (!hud) return;
+    const periodo = lights.fatorDia > 0.5 ? "Dia" : "Noite";
     hud.innerHTML =
         `<strong>Câmera [${camMode + 1}]:</strong> ${CAM_NAMES[camMode]} &nbsp;|&nbsp; ` +
-        `<strong>Sol [Z]:</strong> ${lights.sol.on ? "ON" : "OFF"} &nbsp;|&nbsp; ` +
+        `<strong>Período [Z]:</strong> ${periodo} &nbsp;|&nbsp; ` +
+        `<strong>Ciclo [T]:</strong> ${lights.cicloAuto ? "AUTO" : "manual"} &nbsp;|&nbsp; ` +
         `<strong>Farol [X]:</strong> ${lights.holofote.on ? "ON" : "OFF"} &nbsp;|&nbsp; ` +
         `<strong>Névoa [F]:</strong> ${lights.fog ? "ON" : "OFF"}`;
 }
@@ -717,6 +768,11 @@ function render() {
 
     time += dt;
 
+    // ---- CICLO DIA/NOITE (avança o tempo e atualiza cores de iluminação) ----
+    atualizarCicloDiaNoite(dt);
+    updateHud();   // reflete período/ciclo que mudam sozinhos no tempo
+
+
     // ---- ATUALIZA A LÓGICA DE JOGO (controles, tiros, inimigos, colisões) ----
     atualizarJogo(dt);
     atualizarGameHud();
@@ -763,12 +819,9 @@ function render() {
     const sideTilt = Math.sin(n.roll) * 0.35;
     lights.holofote.dir = [sideTilt + n.x * 0.0, -0.18 + n.pitch * 0.5, -1.0];
 
-    // O fundo do canvas também acompanha o estado do Sol:
-    // azul-claro durante o dia e azul-noite quando o Sol está desligado.
-    const clearSkyColor = lights.sol.on
-        ? [0.46, 0.70, 0.92, 1.0]
-        : [0.02, 0.04, 0.10, 1.0];
-    gl.clearColor(...clearSkyColor);
+    // O fundo do canvas acompanha o ciclo dia/noite (cor do céu interpolada).
+    const ceu = lights.ceuCor || [0.46, 0.70, 0.92];
+    gl.clearColor(ceu[0], ceu[1], ceu[2], 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     // ---- CÂMERA ----
@@ -787,7 +840,7 @@ function render() {
     // ---- ILUMINAÇÃO (envia o estado das fontes para o shader) ----
     gl.uniform3fv(uLightDir0,   lights.sol.dir);
     gl.uniform3fv(uLightColor0, lights.sol.color);
-    gl.uniform1f(uLightOn0,     lights.sol.on ? 1.0 : 0.0);
+    gl.uniform1f(uLightOn0,     lights.fatorDia);
 
     gl.uniform3fv(uLightPos1,    lights.holofote.pos);
     gl.uniform3fv(uLightColor1,  lights.holofote.color);
