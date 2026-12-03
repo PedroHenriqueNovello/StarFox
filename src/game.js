@@ -42,12 +42,11 @@ const GAME_CONFIG = {
     // --- mundo rolando (sensação de velocidade) ---
     // A nave fica praticamente parada em Z; o CENÁRIO rola em direção a ela.
     // Isso dá a sensação de voo para frente em velocidade fixa.
-    velocidadeMundo: 22.0,          // unidades/seg que o cenário "desce" (em +Z)
+    velocidadeMundo: 40.0,          // unidades/seg que o cenário "desce" (bem mais rápido)
 
     // --- prédios (cenário que também é obstáculo) ---
-    // Spawn bem mais longe = mais profundidade (os prédios surgem pequenos
-    // no horizonte e crescem ao se aproximar).
-    predioSpawnZ: -180.0,           // onde um prédio reaparece ao reciclar
+    // Spawn um pouco mais perto (antes -180): reduz o tempo "parado no fundo".
+    predioSpawnZ: -150.0,           // onde um prédio reaparece ao reciclar
     predioDespawnZ: 20.0,           // ao passar disso, recicla para a frente
     faixaVoo: 6.0,                  // meia-largura do corredor livre no centro
     pontosPorPredioEvitado: 0,      // (sem bônus; são só obstáculos)
@@ -73,16 +72,16 @@ const GAME_CONFIG = {
 
 
     // --- inimigos ---
-    inimigoVelocidade: 18.0,  // velocidade com que avançam (em +Z, em direção ao jogador)
-    inimigoSpawnZ: -120.0,    // nascem bem à frente (mais profundidade)
+    inimigoVelocidade: 30.0,  // acompanha o mundo mais rápido
+    inimigoSpawnZ: -100.0,    // nascem à frente
     inimigoDespawnZ: 14.0,    // passou da nave: escapou
     intervaloSpawnInimigo: 1.15,
     pontosPorInimigo: 100,
 
     // --- coletáveis (anéis) ---
-    anelSpawnZ: -120.0,
+    anelSpawnZ: -100.0,
     anelDespawnZ: 14.0,
-    anelVelocidade: 16.0,
+    anelVelocidade: 28.0,
     intervaloSpawnAnel: 3.4,
     pontosPorAnel: 75,
 
@@ -138,6 +137,7 @@ const Game = {
     explosoes: [],    // { x, y, z, t, duracao }
     predios: [],      // { x, z, w, h, d, tipo, cor, lado } — cenário/obstáculo
     lateral: [],      // { x, z, tipo, escala, cor, giro } — decoração lateral (sem colisão)
+    streaks: [],      // { x, y, z } — riscos de velocidade (periferia)
     portal: null,     // { z } — portão de entrada (só durante a ABERTURA)
 
     // --- mundo rolando ---
@@ -230,6 +230,7 @@ function resetarEstado() {
     Game.stats = { destruidos: 0, coletados: 0, escaparam: 0, tiros: 0 };
     inicializarPredios();
     inicializarLateral();
+    inicializarStreaks();
     // portão de entrada começa à frente; some ao ser cruzado
     Game.portal = { z: c.portalZ, cruzado: false };
 }
@@ -297,6 +298,35 @@ function atualizarLateral(dt) {
             const novo = gerarLateral(c.lateralSpawnZ + (l.z - c.lateralDespawnZ));
             Object.assign(l, novo);
         }
+    }
+}
+
+// ==================================================
+// SPEED STREAKS (riscos de velocidade)
+// ==================================================
+const STREAK_SPAWN_Z   = -60.0;
+const STREAK_DESPAWN_Z = 25.0;
+const STREAK_VEL_MULT  = 1.8;   // riscos passam mais rápido que o cenário
+
+function gerarStreak(z) {
+    const lado = Math.random() < 0.5 ? -1 : 1;
+    const x = lado * (6 + Math.random() * 20);
+    const y = 1 + Math.random() * 12;
+    return { x, y, z };
+}
+
+function inicializarStreaks() {
+    Game.streaks = [];
+    for (let i = 0; i < 40; i++) {
+        Game.streaks.push(gerarStreak(STREAK_SPAWN_Z + Math.random() * (STREAK_DESPAWN_Z - STREAK_SPAWN_Z)));
+    }
+}
+
+function atualizarStreaks(dt) {
+    const v = velocidadeMundoAtual() * STREAK_VEL_MULT;
+    for (const s of Game.streaks) {
+        s.z += v * dt;
+        if (s.z > STREAK_DESPAWN_Z) Object.assign(s, gerarStreak(STREAK_SPAWN_Z));
     }
 }
 
@@ -515,6 +545,7 @@ function atualizarJogo(dt) {
     atualizarTiros(dt);
     atualizarPredios(dt);
     atualizarLateral(dt);
+    atualizarStreaks(dt);
     atualizarExplosoes(dt);
 
     if (Game.fase === FASE.ABERTURA) {
@@ -773,22 +804,18 @@ function resolverColisoesAbertura() {
     const p = Game.portal;
     if (!p || Game.invulnDano > 0 || boostAtivo()) return;
 
-    // só colide quando a montanha está alinhada com a nave (faixa de Z)
     const dz = Math.abs(p.z - n.z);
     if (dz > c.portalProf / 2 + c.raioNave) return;
 
-    // dentro do túnel central? então passa livre
     const r = c.portalRaioColisao;
     const noTunel = Math.abs(n.x) < (c.portalVaoMeia - r) &&
                     n.y < (c.portalVaoAltura - r);
     if (noTunel) return;
 
-    // fora do túnel = bateu na montanha
     Game.vidas -= 1;
     Game.invulnDano = 1.0;
     criarExplosao(n.x, Math.max(c.alturaMin, n.y), n.z - 0.5);
 }
-
 
 
 // ==================================================

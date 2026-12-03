@@ -374,6 +374,7 @@ const explosionObj = createSceneObject(createExplosion());
 const buildingObj  = createSceneObject(createBuildingBlock(), { texture: TEX.building, texMix: 0.5 });
 // portão = muralha de picos (usa a mesma textura das montanhas/torres)
 const portalObj    = createSceneObject(createPortal(), { texture: TEX.building, texMix: 0.35 });
+const streakObj    = createSceneObject(createSpeedStreak());   // riscos de velocidade
 
 // ---- decoração lateral (mix urbano + natural, sem colisão) ----
 const lateralObjs = {
@@ -617,6 +618,11 @@ let camPitch    = 0.30;
 let camDistance = 16;
 let autoRotate  = false;
 
+// FOV dinâmico: alarga um pouco durante o boost (efeito "punch" de velocidade)
+const FOV_BASE  = Math.PI / 3.4;   // ~53°
+const FOV_BOOST = Math.PI / 2.8;   // ~64° no boost
+let fovAtual    = FOV_BASE;
+
 let dragging = false;
 let lastX = 0, lastY = 0;
 
@@ -831,7 +837,9 @@ function render() {
     const view = lookAt(cam.eye, cam.target, cam.up);
 
     // PROJEÇÃO PERSPECTIVA aplicada na cena
-    const proj = perspective(Math.PI / 4, canvas.width / canvas.height, 0.1, 480);
+    const fovAlvo = boostAtivo() ? FOV_BOOST : FOV_BASE;
+    fovAtual += (fovAlvo - fovAtual) * Math.min(1, dt * 8);
+    const proj = perspective(fovAtual, canvas.width / canvas.height, 0.1, 480);
 
     gl.uniformMatrix4fv(uView, false, view);
     gl.uniformMatrix4fv(uProjection, false, proj);
@@ -867,7 +875,7 @@ function render() {
     // ---- rolagem da textura do chão/pista (sensação de movimento) ----
     // V repete muitas vezes (chão uvScale=26, pista vRep=20); dividimos o
     // scroll do mundo por um fator proporcional para a velocidade parecer certa.
-    const scrollV = -(Game.mundoScroll / 6.0);
+    const scrollV = -(Game.mundoScroll / 4.5);   // divisor menor = chão "corre" mais
     gl.uniform2f(uTexScroll, 0.0, scrollV);
 
     drawObject(ground);
@@ -877,6 +885,9 @@ function render() {
 
     // decoração lateral (árvores, rochas, postes, casario) rolando
     desenharLateral();
+
+    // riscos de velocidade (periferia) — reforçam a sensação de movimento
+    desenharStreaks();
 
     // prédios (cenário + obstáculos) rolando com o mundo
     desenharPredios();
@@ -925,6 +936,23 @@ function desenharLateral() {
         obj.tint = null;
         obj.emissive = null;
     }
+}
+
+// ==================================================
+// SPEED STREAKS — riscos finos e brilhantes passando pela periferia.
+// ==================================================
+function desenharStreaks() {
+    const brilho = 0.35 + 0.65 * (1 - lights.fatorDia);   // mais forte à noite
+    streakObj.tint = [0.7, 0.85, 1.0];
+    streakObj.emissive = [0.5 * brilho, 0.7 * brilho, 1.0 * brilho];
+    for (const s of Game.streaks) {
+        let m = m4.identity();
+        m = m4.translate(m, s.x, s.y, s.z);
+        streakObj.modelTransform = m;
+        drawObject(streakObj);
+    }
+    streakObj.tint = null;
+    streakObj.emissive = null;
 }
 
 function desenharPredios() {

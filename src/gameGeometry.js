@@ -347,3 +347,16 @@ function createPortal() {
 
     return mb.build();
 }
+
+// ==================================================
+// SPEED STREAK — risco fino e comprido (rastro de luz)
+// ==================================================
+function createSpeedStreak() {
+    const mb = new MeshBuilder();
+    const cor = [1.0, 1.0, 1.0];
+    const r = 0.06;   // meia-espessura
+    const c = 3.0;    // metade do comprimento em Z
+    mb.quad([-r, 0, -c], [r, 0, -c], [r, 0, c], [-r, 0, c], cor);
+    mb.quad([0, -r, -c], [0, r, -c], [0, r, c], [0, -r, c], cor);
+    return mb.build();
+}
