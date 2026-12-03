@@ -372,6 +372,7 @@ const enemyObj     = createSceneObject(createEnemy());
 const ringObj      = createSceneObject(createRing());
 const explosionObj = createSceneObject(createExplosion());
 const buildingObj  = createSceneObject(createBuildingBlock(), { texture: TEX.building, texMix: 0.5 });
+const portalObj    = createSceneObject(createPortal());   // portão da fase de abertura
 
 // ---- decoração lateral (mix urbano + natural, sem colisão) ----
 const lateralObjs = {
@@ -832,6 +833,16 @@ function render() {
     // prédios (cenário + obstáculos) rolando com o mundo
     desenharPredios();
 
+    // PORTÃO de entrada (só existe durante a fase de abertura)
+    if (Game.portal) {
+        let mp = m4.identity();
+        mp = m4.translate(mp, 0, 0, Game.portal.z);
+        portalObj.modelTransform = mp;
+        portalObj.emissive = [0.05, 0.22, 0.30];   // leve brilho ciano no portão
+        drawObject(portalObj);
+        portalObj.emissive = null;
+    }
+
     // ==================================================
     // BACKDROP DISTANTE (montanhas + torres originais) rolando/reciclando.
     // A malha `buildings` tem seu conteúdo em torno de Z ≈ -22..-38. Deslocamos
@@ -993,6 +1004,19 @@ const elTitulo  = document.getElementById("overlayTitulo");
 const elSub     = document.getElementById("overlaySub");
 const elResumo  = document.getElementById("overlayResumo");
 const elDica    = document.getElementById("overlayDica");
+const elBanner  = document.getElementById("banner");
+const elBanTit  = document.getElementById("bannerTitulo");
+const elBanSub  = document.getElementById("bannerSub");
+
+function mostrarBanner(titulo, sub) {
+    if (!elBanner) return;
+    elBanTit.textContent = titulo;
+    elBanSub.textContent = sub;
+    elBanner.classList.remove("escondido");
+}
+function esconderBanner() {
+    if (elBanner) elBanner.classList.add("escondido");
+}
 
 function atualizarGameHud() {
     if (elScore) elScore.textContent = Game.pontuacao;
@@ -1020,19 +1044,30 @@ function atualizarGameHud() {
 function aoMudarFase(fase) {
     if (!elOverlay) return;
 
-    if (fase === Game.FASE.JOGANDO) {
+    // fase de ABERTURA: esconde a tela cheia e mostra um banner de boas-vindas
+    if (fase === Game.FASE.ABERTURA) {
         elOverlay.classList.add("escondido");
+        mostrarBanner("APROXIMANDO-SE DE NOVA CÓRNEA",
+                      "Atravesse o Portão de Nova Córnea para começar!");
         return;
     }
 
+    if (fase === Game.FASE.JOGANDO) {
+        elOverlay.classList.add("escondido");
+        esconderBanner();
+        return;
+    }
+
+    esconderBanner();
     elOverlay.classList.remove("escondido");
 
     if (fase === Game.FASE.PRONTO) {
         elTitulo.textContent = "STAR FOX";
         elTitulo.className = "";
-        elSub.innerHTML = "Voe sobre Corneria em alta velocidade. Destrua as naves inimigas " +
-            "(vermelhas) e atravesse os anéis dourados para pontuar. <strong>Desvie dos " +
-            "prédios</strong> — bater neles custa uma vida! Alcance <strong>" +
+        elSub.innerHTML = "Pilote rumo a <strong>Nova Córnea</strong> e atravesse o " +
+            "<strong>Portão</strong> para iniciar a defesa. Destrua as naves inimigas " +
+            "e cruze os anéis dourados para pontuar. <strong>Desvie dos prédios e do " +
+            "portão</strong> — bater custa uma vida! Alcance <strong>" +
             Game.config.pontuacaoVitoria + "</strong> pontos antes de perder suas " +
             Game.config.vidasIniciais + " vidas.";
         elResumo.textContent = "";

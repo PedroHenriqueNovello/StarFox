@@ -58,6 +58,15 @@ const GAME_CONFIG = {
     lateralPassoZ: 5.0,             // espaçamento entre props laterais
     lateralDistMin: 9.0,            // distância mínima do centro (fora do corredor)
     lateralDistMax: 55.0,           // distância máxima (espalha para dar largura)
+    
+    // --- PORTÃO de entrada (fase de abertura) ---
+    // Estrutura por onde a nave passa UMA vez, marcando o início do jogo.
+    portalZ: -90.0,                 // onde o portão nasce (à frente) na abertura
+    portalCruzaZ: 1.0,              // ao passar deste Z, a partida começa
+    portalLargura: 5.2,             // meia-distância entre as colunas (vão livre)
+    portalAlturaViga: 11.0,         // altura da viga superior
+    portalColunaLarg: 2.2,          // largura/profundidade de cada coluna
+    portalRaioColisao: 1.0,         // folga de colisão das colunas/viga
 
     // --- inimigos ---
     inimigoVelocidade: 18.0,  // velocidade com que avançam (em +Z, em direção ao jogador)
@@ -89,10 +98,15 @@ const GAME_CONFIG = {
 // Fases possíveis do jogo
 const FASE = {
     PRONTO:   "pronto",    // tela inicial, aguardando começar
+    ABERTURA: "abertura",  // voando até o PORTÃO; o jogo "real" ainda não começou
     JOGANDO:  "jogando",
     VITORIA:  "vitoria",
     DERROTA:  "derrota",
 };
+
+// Nome original do cenário (trocadilho com "Corneria")
+const NOME_CIDADE = "Nova Córnea";
+const NOME_PORTAL = "Portão de Nova Córnea";
 
 const Game = {
     config: GAME_CONFIG,
@@ -120,6 +134,7 @@ const Game = {
     explosoes: [],    // { x, y, z, t, duracao }
     predios: [],      // { x, z, w, h, d, tipo, cor, lado } — cenário/obstáculo
     lateral: [],      // { x, z, tipo, escala, cor, giro } — decoração lateral (sem colisão)
+    portal: null,     // { z } — portão de entrada (só durante a ABERTURA)
 
     // --- mundo rolando ---
     mundoScroll: 0,   // distância acumulada que o cenário "desceu" (para rolar a textura do chão/pista)
@@ -181,12 +196,13 @@ function mudarFase(novaFase) {
 
 function iniciarPartida() {
     resetarEstado();
-    mudarFase(FASE.JOGANDO);
+    // começa na ABERTURA: voa até cruzar o PORTÃO; só então o jogo "real" inicia
+    mudarFase(FASE.ABERTURA);
 }
 
 function reiniciarPartida() {
     resetarEstado();
-    mudarFase(FASE.JOGANDO);
+    mudarFase(FASE.ABERTURA);
 }
 
 function resetarEstado() {
@@ -210,6 +226,8 @@ function resetarEstado() {
     Game.stats = { destruidos: 0, coletados: 0, escaparam: 0, tiros: 0 };
     inicializarPredios();
     inicializarLateral();
+    // portão de entrada começa à frente; some ao ser cruzado
+    Game.portal = { z: c.portalZ, cruzado: false };
 }
 
 // ==================================================
@@ -476,8 +494,8 @@ function colide(ax, ay, az, ar, bx, by, bz, br) {
 
 function atualizarJogo(dt) {
 
-    if (Game.fase !== FASE.JOGANDO) {
-        // mesmo parado, mantém um leve embalo visual na nave
+    // Telas estáticas (PRONTO / VITÓRIA / DERROTA): nave só dá um embalo leve.
+    if (Game.fase !== FASE.JOGANDO && Game.fase !== FASE.ABERTURA) {
         Game.nave.roll += (0 - Game.nave.roll) * 0.1;
         return;
     }
@@ -486,18 +504,45 @@ function atualizarJogo(dt) {
     Game.tempo += dt;
     if (Game.invulnDano > 0) Game.invulnDano -= dt;
 
+    // --- comum às duas fases ativas: mundo rola, nave controla, cenário anda ---
     atualizarMundo(dt);
     atualizarMovimentoJogador(dt);
     atualizarAcoes();
     atualizarTiros(dt);
-    atualizarSpawns(dt);
-    atualizarInimigos(dt);
-    atualizarAneis(dt);
     atualizarPredios(dt);
     atualizarLateral(dt);
     atualizarExplosoes(dt);
+
+    if (Game.fase === FASE.ABERTURA) {
+        // --- ABERTURA: só o PORTÃO se aproxima; nada de inimigos/anéis/pontos ---
+        atualizarPortal(dt);
+        resolverColisoesAbertura();
+        verificarFimDeJogo();   // ainda pode perder as vidas batendo no portão
+        return;
+    }
+
+    // --- JOGANDO: o jogo "real" ---
+    atualizarSpawns(dt);
+    atualizarInimigos(dt);
+    atualizarAneis(dt);
     resolverColisoes();
     verificarFimDeJogo();
+}
+
+// ---- PORTÃO: aproxima com o mundo; ao ser cruzado, começa a partida ----
+function atualizarPortal(dt) {
+    const c = Game.config;
+    const p = Game.portal;
+    if (!p) return;
+
+    p.z += velocidadeMundoAtual() * dt;
+
+    // cruzou a nave? então o jogo "real" começa e o portão some (não volta)
+    if (!p.cruzado && p.z > c.portalCruzaZ) {
+        p.cruzado = true;
+        Game.portal = null;
+        mudarFase(FASE.JOGANDO);
+    }
 }
 
 // ---- mundo rolando (velocidade fixa; boost acelera) ----
@@ -702,20 +747,40 @@ function resolverColisoes() {
     }
 }
 
-// Colisão esfera (nave) x caixa do prédio.
-// O prédio ocupa X em [x-w/2, x+w/2], Z em [z-d/2, z+d/2], Y em [0, h].
-function colideEsferaCaixaPredio(nave, p, raio) {
-    const minX = p.x - p.w / 2, maxX = p.x + p.w / 2;
-    const minZ = p.z - p.d / 2, maxZ = p.z + p.d / 2;
-    const minY = 0,             maxY = p.h;
-
-    // ponto da caixa mais próximo do centro da nave
+// Colisão esfera x caixa dada por limites explícitos (min/max em X,Y,Z).
+function colideEsferaCaixa(nave, minX, maxX, minY, maxY, minZ, maxZ, raio) {
     const cx = Math.max(minX, Math.min(nave.x, maxX));
     const cy = Math.max(minY, Math.min(nave.y, maxY));
     const cz = Math.max(minZ, Math.min(nave.z, maxZ));
-
     const dx = nave.x - cx, dy = nave.y - cy, dz = nave.z - cz;
     return (dx*dx + dy*dy + dz*dz) <= (raio * raio);
+}
+
+// ==================================================
+// COLISÃO NA ABERTURA: nave x PORTÃO (duas colunas + viga superior)
+// Bater em qualquer parte do portão custa uma vida (como nos prédios).
+// ==================================================
+function resolverColisoesAbertura() {
+    const c = Game.config;
+    const n = Game.nave;
+    const p = Game.portal;
+    if (!p || Game.invulnDano > 0 || boostAtivo()) return;
+
+    const r = c.raioNave + c.portalRaioColisao;
+    const vao  = c.portalLargura;        // vão livre (±vao em X)
+    const cw   = c.portalColunaLarg;     // largura/profundidade das colunas
+    const topo = c.portalAlturaViga;     // altura total
+    const zMin = p.z - cw / 2, zMax = p.z + cw / 2;
+
+    const bateEsq  = colideEsferaCaixa(n, -(vao + cw), -vao, 0, topo, zMin, zMax, r);
+    const bateDir  = colideEsferaCaixa(n, vao, vao + cw, 0, topo, zMin, zMax, r);
+    const bateViga = colideEsferaCaixa(n, -(vao + cw), vao + cw, topo - 1.4, topo, zMin, zMax, r);
+
+    if (bateEsq || bateDir || bateViga) {
+        Game.vidas -= 1;
+        Game.invulnDano = 1.0;
+        criarExplosao(n.x, Math.max(c.alturaMin, n.y), n.z - 0.5);
+    }
 }
 
 // ==================================================

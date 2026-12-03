@@ -326,3 +326,51 @@ function createLowHouse() {
 
     return mb.build();
 }
+
+// ==================================================
+// PORTÃO DE ENTRADA (fase de abertura)
+// --------------------------------------------------
+// Estrutura em "∏": duas colunas + uma viga superior ligando-as. A nave
+// passa pelo VÃO central uma única vez para começar a partida. Construído
+// ao redor da origem (base em y=0); main.js só translada por portal.z.
+// Dimensões batem com o GAME_CONFIG (portalLargura/ColunaLarg/AlturaViga).
+// ==================================================
+function createPortal() {
+    const mb = new MeshBuilder();
+
+    const vao   = 5.2;    // = GAME_CONFIG.portalLargura (meia-abertura)
+    const cw    = 2.2;    // = GAME_CONFIG.portalColunaLarg
+    const topo  = 11.0;   // = GAME_CONFIG.portalAlturaViga
+    const vigaH = 1.4;    // espessura da viga superior
+    const d     = cw;     // profundidade (Z) igual à largura
+
+    const corColuna  = [0.55, 0.60, 0.72];   // concreto azulado
+    const corDetalhe = [0.25, 0.75, 0.95];   // faixa ciano luminosa
+
+    const caixa = (x0, x1, y0, y1, z0, z1, cor) => {
+        const A = [x0,y0,z1], B = [x1,y0,z1], C = [x1,y1,z1], D = [x0,y1,z1];
+        const E = [x1,y0,z0], F = [x0,y0,z0], G = [x0,y1,z0], H = [x1,y1,z0];
+        mb.quad(A, B, C, D, cor);
+        mb.quad(E, F, G, H, cor);
+        mb.quad(F, A, D, G, cor);
+        mb.quad(B, E, H, C, cor);
+        mb.quad(D, C, H, G, cor);
+        mb.quad(F, E, B, A, cor);
+    };
+
+    const z0 = -d / 2, z1 = d / 2;
+
+    caixa(-(vao + cw), -vao, 0, topo, z0, z1, corColuna);
+    caixa( vao, vao + cw, 0, topo, z0, z1, corColuna);
+    caixa(-(vao + cw), vao + cw, topo - vigaH, topo, z0, z1, corColuna);
+
+    const faixa = (x) => {
+        const zf = z1 + 0.02;
+        const y0 = 1.0, y1 = topo - vigaH - 0.5;
+        mb.quad([x, y0, zf], [x + 0.3, y0, zf], [x + 0.3, y1, zf], [x, y1, zf], corDetalhe);
+    };
+    faixa(-vao - 0.3);
+    faixa(vao);
+
+    return mb.build();
+}

@@ -100,6 +100,31 @@
             border: 1px solid #555;
         }
         #overlay .resumo { margin-top: 10px; font-family: monospace; color: #9cd0ff; }
+
+        /* banner da fase de abertura: faixa no topo, não bloqueia o jogo */
+        #banner {
+            position: absolute;
+            top: 70px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            pointer-events: none;
+            transition: opacity 0.6s ease;
+        }
+        #banner.escondido { opacity: 0; }
+        #bannerTitulo {
+            font-size: 30px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            color: #9cd0ff;
+            text-shadow: 0 2px 8px #000, 0 0 18px rgba(80,160,255,0.6);
+        }
+        #bannerSub {
+            margin-top: 6px;
+            font-size: 15px;
+            color: #ffe066;
+            text-shadow: 0 1px 4px #000;
+        }
     </style>
 </head>
 <body>
@@ -129,6 +154,12 @@
             </div>
         </div>
 
+        <!-- banner da fase de abertura (aparece por cima, sem bloquear o jogo) -->
+        <div id="banner" class="escondido">
+            <div id="bannerTitulo"></div>
+            <div id="bannerSub"></div>
+        </div>
+
         <!-- tela de início / vitória / derrota -->
         <div id="overlay">
             <h1 id="overlayTitulo">STAR FOX</h1>
@@ -137,6 +168,7 @@
             <div class="dica" id="overlayDica"></div>
         </div>
     </div>
+
 
     <script src="m4.js"></script>
     <script src="textures.js"></script>
