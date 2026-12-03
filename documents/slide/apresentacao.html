@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Star Fox 3D — Apresentação</title>
+
+<!-- Reveal.js via CDN (precisa de internet para carregar) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/theme/black.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/highlight/monokai.css">
+
+<style>
+  :root {
+    --sf-ciano: #35c9e8;
+    --sf-verde: #7fff9c;
+    --sf-ouro:  #ffe066;
+    --sf-vermelho: #ff6b6b;
+  }
+
+  /* --- tema do jogo (céu de Corneria -> noite) --- */
+  .reveal {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    color: #e6edf5;
+  }
+  .reveal-viewport {
+    background: radial-gradient(ellipse at 50% 0%, #15335c 0%, #0a1526 55%, #05080f 100%);
+  }
+
+  .reveal h1, .reveal h2, .reveal h3 {
+    color: #fff;
+    text-transform: none;
+    letter-spacing: 1px;
+    text-shadow: 0 2px 14px rgba(53,201,232,0.4);
+    margin-bottom: 0.4em;
+  }
+  .reveal h1 { font-weight: 800; }
+  .reveal h2 { font-size: 1.5em; }
+  .reveal h3 { font-size: 1.1em; }
+  .reveal .titulo-jogo {
+    color: #fff;
+    font-size: 2.4em;
+    text-shadow: 0 0 22px rgba(53,201,232,0.7), 0 2px 6px #000;
+  }
+  .reveal .sub { color: var(--sf-ciano); font-size: 0.62em; letter-spacing: 2px; }
+
+  .reveal a { color: var(--sf-ciano); }
+  .reveal strong { color: var(--sf-ouro); }
+  .reveal em { color: var(--sf-verde); font-style: normal; }
+
+  /* listas */
+  .reveal ul { line-height: 1.4em; font-size: 0.85em; }
+  .reveal li::marker { color: var(--sf-ciano); }
+  .reveal p { line-height: 1.35em; }
+
+  /* cartão para destacar blocos */
+  .card {
+    background: rgba(10, 22, 40, 0.65);
+    border: 1px solid rgba(53,201,232,0.35);
+    border-radius: 12px;
+    padding: 18px 24px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.4);
+  }
+
+  /* imagens de screenshot — altura limitada para nunca estourar o slide */
+  .shot {
+    border: 2px solid rgba(53,201,232,0.5);
+    border-radius: 8px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.55);
+    max-height: 42vh;
+    max-width: 100%;
+  }
+  .legenda-img { font-size: 0.45em; color: #9fb3c8; margin-top: 6px; }
+
+  /* código */
+  .reveal pre {
+    box-shadow: 0 6px 24px rgba(0,0,0,0.5);
+    width: 100%;
+    font-size: 0.42em;
+  }
+  .reveal pre code { border-radius: 8px; padding: 14px 16px; }
+
+  /* duas colunas */
+  .cols { display: flex; gap: 32px; align-items: center; justify-content: center; }
+  .cols > div { flex: 1; }
+
+  /* badges de tecnologia */
+  .badges span {
+    display: inline-block;
+    background: rgba(53,201,232,0.15);
+    border: 1px solid rgba(53,201,232,0.4);
+    color: var(--sf-ciano);
+    border-radius: 20px;
+    padding: 6px 16px;
+    margin: 5px;
+    font-size: 0.7em;
+  }
+
+  .teclas {
+    font-family: monospace;
+    background: rgba(0,0,0,0.4);
+    border: 1px solid #2a3a52;
+    border-radius: 6px;
+    padding: 2px 8px;
+    color: var(--sf-ciano);
+  }
+
+  .rodape { position: fixed; bottom: 8px; right: 16px; font-size: 12px; color: #5a6b80; }
+</style>
+</head>
+<body>
+
+<div class="reveal">
+<div class="slides">
+
+  <!-- ===================== CAPA ===================== -->
+  <section data-background-image="img/inicial.png" data-background-opacity="0.22">
+    <h1 class="titulo-jogo">STAR FOX 3D</h1>
+    <p class="sub">ARWING SOBRE CORNERIA</p>
+    <p style="margin-top:24px; font-size:0.7em; color:#cfd8ea;">
+      Projeto Final de <strong>Computação Gráfica</strong><br>
+      WebGL 2 puro — sem engines externas
+    </p>
+    <p style="font-size:0.5em; color:#8aa0bd; margin-top:30px;">
+      Henrique Ribeiro · Letícia Moreira · Lucas Gazale ·
+      Nícolas Cabanas · Pedro Novello
+    </p>
+    <p style="font-size:0.45em; color:#5a6b80; margin-top:20px;">
+      ← → para navegar · <strong>S</strong> notas do apresentador
+    </p>
+  </section>
+
+  <!-- ===================== VISÃO GERAL ===================== -->
+  <section>
+    <h2>O que é o jogo</h2>
+    <div class="cols">
+      <div>
+        <ul>
+          <li>Jogo de voo/combate em 3ª pessoa, inspirado em <em>Star Fox</em>.</li>
+          <li>Pilota-se a <strong>Arwing</strong> sobre a cidade de <strong>Corneria</strong>.</li>
+          <li>O cenário rola em direção à nave (sensação de voo).</li>
+          <li><strong>Objetivo:</strong> 3.000 pontos antes de perder as 3 vidas.</li>
+        </ul>
+      </div>
+      <div>
+        <img class="shot" src="img/dia.png" alt="gameplay de dia">
+        <div class="legenda-img">Voo sobre Corneria — modo dia</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== TECNOLOGIAS ===================== -->
+  <section>
+    <h2>Tecnologias</h2>
+    <div class="card badges" style="text-align:center;">
+      <span>WebGL 2</span>
+      <span>GLSL ES 3.00</span>
+      <span>JavaScript puro</span>
+      <span>HTML5 Canvas</span>
+      <span>Texturas PNG + UV</span>
+      <span>Matrizes 4×4 (m4.js)</span>
+    </div>
+    <p style="margin-top:24px; font-size:0.8em;">
+      <strong>Nenhuma engine externa</strong> (sem Three.js / Babylon.js).
+      Toda geometria, projeção, iluminação, textura e regras foram
+      implementadas manualmente.
+    </p>
+    <pre><code class="language-text" data-trim>
+src/
+ ├─ main.js        shaders, câmeras, iluminação, loop
+ ├─ game.js        regras, controles, colisões, pontuação
+ ├─ arwingGeometry.js / sceneGeometry.js / gameGeometry.js
+ ├─ textures.js    texturas embutidas (data URL)
+ └─ m4.js          matrizes 4×4
+    </code></pre>
+  </section>
+
+  <!-- ===================== MODELAGEM 3D ===================== -->
+  <section>
+    <section>
+      <h2>Modelagem 3D</h2>
+      <ul>
+        <li>Geometria construída à mão com um <strong>MeshBuilder</strong>
+            (vértices, normais, cores, UV).</li>
+        <li>Normal de cada triângulo pelo <em>produto vetorial</em> de duas arestas.</li>
+        <li>A Arwing é composta: <strong>fuselagem + 2 asas + 2 aletas</strong>.</li>
+        <li>Cenário: chão, pista, montanhas, prédios e decoração lateral
+            (árvores, rochas, postes, casario).</li>
+      </ul>
+    </section>
+    <section>
+      <h3>Composição de transformações</h3>
+      <p style="font-size:0.75em;">Ordem: escala → rotação → translação
+         (a translação por último mantém a rotação no centro da nave).</p>
+      <pre><code class="language-javascript" data-trim data-line-numbers>
+let m = m4.identity();
+m = m4.scale(m, SHIP_SCALE, SHIP_SCALE, SHIP_SCALE);
+m = m4.zRotate(m, n.roll + barrelRoll);   // inclinação + giro do boost
+m = m4.xRotate(m, n.pitch);
+m = m4.translate(m, n.x, n.y + bob, n.z); // posição no mundo
+arwing.modelTransform = m;
+      </code></pre>
+    </section>
+  </section>
+
+  <!-- ===================== CÂMERAS + PROJEÇÃO ===================== -->
+  <section>
+    <section>
+      <h2>Câmeras e projeção</h2>
+      <ul>
+        <li><strong>4 câmeras</strong>: orbital (mouse), perseguição, torre fixa,
+            visão superior — teclas <span class="teclas">1–4</span> / <span class="teclas">C</span>.</li>
+        <li>Matriz de <em>visão</em> (<code>lookAt</code>) + matriz de
+            <em>projeção perspectiva</em> (<code>perspective</code>).</li>
+        <li>FOV <strong>dinâmico</strong>: alarga no <em>boost</em> (punch de velocidade).</li>
+      </ul>
+    </section>
+    <section>
+      <h3>Projeção perspectiva</h3>
+      <pre><code class="language-javascript" data-trim data-line-numbers>
+function perspective(fovRad, aspect, near, far) {
+    const f = 1 / Math.tan(fovRad / 2);
+    return [
+        f/aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far+near)/(near-far), -1,
+        0, 0, (2*far*near)/(near-far), 0
+    ];
+}
+// no vertex shader: gl_Position = u_projection * u_view * world;
+      </code></pre>
+    </section>
+  </section>
+
+  <!-- ===================== ILUMINAÇÃO ===================== -->
+  <section>
+    <section>
+      <h2>Iluminação</h2>
+      <div class="cols">
+        <div>
+          <ul>
+            <li><strong>Sol</strong> — luz direcional</li>
+            <li><strong>Farol</strong> — <em>spotlight</em> com cone, saindo da nave</li>
+            <li><strong>Arco</strong> — luz pontual do anel próximo</li>
+            <li><strong>Lasers</strong> — luzes pontuais nos tiros</li>
+            <li><strong>Emissão</strong> — brilho próprio (anéis, postes, inimigos)</li>
+          </ul>
+          <p style="font-size:0.7em; margin-top:10px;">
+            <strong>Ciclo dia/noite automático</strong> (~60s):
+            <span class="teclas">T</span> liga/desliga · <span class="teclas">Z</span> alterna.
+          </p>
+        </div>
+        <div>
+          <img class="shot" src="img/noite.png" alt="gameplay noturno">
+          <div class="legenda-img">Modo noite: farol, emissão/glow e speed streaks</div>
+        </div>
+      </div>
+    </section>
+    <section>
+      <h3>Farol (spotlight com cone)</h3>
+      <pre><code class="language-glsl" data-trim data-line-numbers>
+vec3  L1   = normalize(u_lightPos1 - vWorldPos);
+float att1 = 1.0 / (1.0 + 0.008*dist1 + 0.0012*dist1*dist1); // atenuação
+
+vec3  spot   = normalize(u_spotDir);
+float cosAng = dot(normalize(-toL1), spot);
+float cone   = smoothstep(u_spotCosOuter, u_spotCosInner, cosAng); // cone suave
+
+light += u_lightOn1 * cone * att1 * (d1*u_lightColor1 + s1*u_lightColor1);
+      </code></pre>
+    </section>
+  </section>
+
+  <!-- ===================== TEXTURAS ===================== -->
+  <section>
+    <h2>Texturas e materiais</h2>
+    <div class="cols">
+      <div>
+        <ul>
+          <li><strong>4 texturas</strong>: metal (nave), grama, estrada, prédio.</li>
+          <li>Coordenadas <strong>UV</strong> por vértice; a nave usa um
+              <em>atlas</em> por partes.</li>
+          <li>Prédios repetem a textura por andar; chão/pista
+              <em>rolam a UV</em> (movimento).</li>
+          <li><code>mipmaps</code> + <code>REPEAT</code>; texturas embutidas
+              em <em>data URL</em>.</li>
+        </ul>
+      </div>
+      <div>
+        <img class="shot" src="img/orbital.png" alt="câmera orbital">
+        <div class="legenda-img">Texturas e materiais na câmera orbital</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== JOGABILIDADE ===================== -->
+  <section>
+    <section>
+      <h2>Jogabilidade e regras</h2>
+      <div class="cols">
+        <div style="font-size:0.85em;">
+          <p><strong>Controles:</strong> <span class="teclas">WASD/setas</span> mover,
+             <span class="teclas">Espaço/J</span> atirar,
+             <span class="teclas">Shift</span> boost (giro de esquiva).</p>
+          <p><strong>Colisão:</strong> esfera-esfera (tiro/inimigo/anel) e
+             esfera-caixa (prédio).</p>
+          <p><strong>Pontuação:</strong> inimigo <strong>+100</strong>,
+             anel <strong>+75</strong>, escapou <strong>−25</strong>.</p>
+          <p><strong>Fim:</strong> vitória a 3.000 pts; derrota a 0 vidas;
+             <span class="teclas">R</span> reinicia.</p>
+        </div>
+        <div>
+          <img class="shot" src="img/fim.png" alt="tela de fim de jogo">
+          <div class="legenda-img">Tela de fim de jogo com resumo da partida</div>
+        </div>
+      </div>
+    </section>
+    <section>
+      <h3>Colisão esfera × caixa (AABB)</h3>
+      <pre><code class="language-javascript" data-trim data-line-numbers>
+function colideEsferaCaixa(nave, minX, maxX, minY, maxY, minZ, maxZ, raio) {
+    const cx = Math.max(minX, Math.min(nave.x, maxX)); // ponto mais próximo
+    const cy = Math.max(minY, Math.min(nave.y, maxY));
+    const cz = Math.max(minZ, Math.min(nave.z, maxZ));
+    const dx = nave.x-cx, dy = nave.y-cy, dz = nave.z-cz;
+    return (dx*dx + dy*dy + dz*dz) <= (raio * raio);
+}
+      </code></pre>
+    </section>
+  </section>
+
+  <!-- ===================== PORTAL / ABERTURA ===================== -->
+  <section>
+    <h2>Portal de entrada</h2>
+    <div class="cols">
+      <div>
+        <ul>
+          <li>A partida começa numa <strong>fase de abertura</strong>.</li>
+          <li>A nave voa até a muralha de Corneria e passa pelo
+              <strong>túnel central</strong>.</li>
+          <li>Ao cruzar, o jogo "real" começa (inimigos + pontuação)
+              e a muralha <em>não retorna</em>.</li>
+          <li>Bater nas encostas custa uma vida.</li>
+        </ul>
+      </div>
+      <div>
+        <img class="shot" src="img/portal.png" alt="portal de entrada">
+        <div class="legenda-img">Portão de Nova Córnea — fase de abertura</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== REFINAMENTOS ===================== -->
+  <section>
+    <h2>Refinamentos</h2>
+    <div class="cols">
+      <div style="font-size:0.85em;">
+        <ul>
+          <li><strong>3 tipos de inimigo</strong>: caça (vermelho), veloz
+              (azul, zigue-zague), tanque (roxo, grande).</li>
+          <li><strong>Sensação de velocidade</strong>: mundo rápido, FOV punch,
+              <em>speed streaks</em>.</li>
+          <li><strong>Feedback de dano</strong>: flash vermelho + shake de câmera
+              + nave piscando.</li>
+          <li>Cenário <strong>infinito</strong> por reciclagem de malhas.</li>
+        </ul>
+      </div>
+      <div>
+        <img class="shot" src="img/dano.png" alt="feedback de dano / fim">
+        <div class="legenda-img">Flash vermelho e tela de derrota</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== ENCERRAMENTO ===================== -->
+  <section data-background-image="img/noite.png" data-background-opacity="0.25">
+    <h1 class="titulo-jogo">Obrigado!</h1>
+    <p class="sub">STAR FOX 3D — ARWING SOBRE CORNERIA</p>
+  </section>
+
+</div>
+</div>
+
+<div class="rodape">Star Fox 3D · Computação Gráfica</div>
+
+<!-- Reveal.js runtime + plugin de código -->
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/highlight/highlight.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/notes/notes.js"></script>
+<script>
+  Reveal.initialize({
+    hash: true,
+    slideNumber: 'c/t',
+    transition: 'slide',
+    backgroundTransition: 'fade',
+    // dimensões base + escala: o Reveal encolhe o slide para caber na tela,
+    // evitando que o conteúdo seja cortado embaixo em tela cheia.
+    width: 1100,
+    height: 760,
+    margin: 0.06,
+    minScale: 0.2,
+    maxScale: 1.6,
+    center: true,
+    plugins: [ RevealHighlight, RevealNotes ]
+  });
+</script>
+</body>
+</html>
