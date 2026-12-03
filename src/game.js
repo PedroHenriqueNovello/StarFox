@@ -143,6 +143,7 @@ const Game = {
     // --- mundo rolando ---
     mundoScroll: 0,   // distância acumulada que o cenário "desceu" (para rolar a textura do chão/pista)
     invulnDano: 0,    // janela curta de invulnerabilidade após tomar dano (evita perder várias vidas de uma vez)
+    danoFlash: 0,     // temporizador do feedback de dano (flash vermelho + shake), decai no tempo
 
     // --- controle de spawn / tempo ---
     tempo: 0,
@@ -221,6 +222,7 @@ function resetarEstado() {
     Game.tempo = 0;
     Game.mundoScroll = 0;
     Game.invulnDano = 0;
+    Game.danoFlash = 0;
     Game.tempoUltimoTiro = -999;
     Game.boostInicioEm = -999;
     Game.boostAtivoAte = 0;
@@ -537,6 +539,7 @@ function atualizarJogo(dt) {
     const c = Game.config;
     Game.tempo += dt;
     if (Game.invulnDano > 0) Game.invulnDano -= dt;
+    if (Game.danoFlash  > 0) Game.danoFlash  -= dt;
 
     // --- comum às duas fases ativas: mundo rola, nave controla, cenário anda ---
     atualizarMundo(dt);
@@ -714,6 +717,17 @@ function criarExplosao(x, y, z) {
     Game.explosoes.push({ x, y, z, t: 0, duracao: 0.35 });
 }
 
+// Aplica dano à nave de forma centralizada: tira uma vida, liga a janela de
+// invulnerabilidade, dispara o FEEDBACK de dano (flash vermelho + shake da
+// câmera, lido por main.js via Game.danoFlash) e gera uma explosão na nave.
+function aplicarDano() {
+    Game.vidas -= 1;
+    Game.invulnDano = 1.0;
+    Game.danoFlash  = 0.5;
+    const n = Game.nave;
+    criarExplosao(n.x, Math.max(Game.config.alturaMin, n.y), n.z - 0.5);
+}
+
 // ==================================================
 // RESOLUÇÃO DE COLISÕES (as "consequências" das regras)
 // ==================================================
@@ -747,9 +761,9 @@ function resolverColisoes() {
         const rE = c.raioInimigo * (e.escala || 1.0);
         if (colide(n.x, n.y, n.z, c.raioNave, e.x, e.y, e.z, rE)) {
             e.vivo = false;
-            criarExplosao(e.x, e.y, e.z);
-            if (!boostAtivo()) {
-                Game.vidas -= 1;
+            criarExplosao(e.x, e.y, e.z);          // explode o inimigo atingido
+            if (!boostAtivo() && Game.invulnDano <= 0) {
+                aplicarDano();                     // tira vida + flash/shake
             }
         }
     }
@@ -773,9 +787,7 @@ function resolverColisoes() {
             const rP = c.raioNave + c.margemPredio;
             if (colideEsferaCaixa(n, p.x - p.w/2, p.x + p.w/2, 0, p.h, p.z - p.d/2, p.z + p.d/2, rP)) {
                 p.atingido = true;
-                Game.vidas -= 1;
-                Game.invulnDano = 1.0;
-                criarExplosao(n.x, Math.max(c.alturaMin, n.y), n.z - 0.5);
+                aplicarDano();
                 break;
             }
         }
@@ -812,9 +824,7 @@ function resolverColisoesAbertura() {
                     n.y < (c.portalVaoAltura - r);
     if (noTunel) return;
 
-    Game.vidas -= 1;
-    Game.invulnDano = 1.0;
-    criarExplosao(n.x, Math.max(c.alturaMin, n.y), n.z - 0.5);
+    aplicarDano();
 }
 
 

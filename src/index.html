@@ -101,6 +101,17 @@
         }
         #overlay .resumo { margin-top: 10px; font-family: monospace; color: #9cd0ff; }
 
+        /* flash vermelho de dano: cobre o canvas, opacidade setada via JS */
+        #danoFlash {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(ellipse at center,
+                        rgba(255,0,0,0) 35%, rgba(255,30,30,0.75) 100%);
+            opacity: 0;
+            pointer-events: none;
+            border-radius: 4px;
+        }
+
         /* banner da fase de abertura: faixa no topo, não bloqueia o jogo */
         #banner {
             position: absolute;
@@ -142,6 +153,8 @@
 
     <div class="palco">
         <canvas id="canvas" width="800" height="600"></canvas>
+        <!-- flash vermelho de dano (opacidade controlada por main.js) -->
+        <div id="danoFlash"></div>        
 
         <!-- HUD de jogo (pontuação, meta, vidas, boost) -->
         <div id="gameHud">

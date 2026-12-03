@@ -834,6 +834,13 @@ function render() {
     const alvoNave = [naveWorld[0], naveWorld[1] + 0.8, naveWorld[2]];
     const cam = computeCamera(alvoNave, time);
 
+    // SHAKE de câmera no dano: perturba o "eye" por um instante (Game.danoFlash).
+    if (Game.danoFlash > 0) {
+        const amp = 0.5 * Game.danoFlash;
+        cam.eye[0] += (Math.random() * 2 - 1) * amp;
+        cam.eye[1] += (Math.random() * 2 - 1) * amp;
+    }
+
     const view = lookAt(cam.eye, cam.target, cam.up);
 
     // PROJEÇÃO PERSPECTIVA aplicada na cena
@@ -1051,6 +1058,7 @@ const elDica    = document.getElementById("overlayDica");
 const elBanner  = document.getElementById("banner");
 const elBanTit  = document.getElementById("bannerTitulo");
 const elBanSub  = document.getElementById("bannerSub");
+const elDanoFlash = document.getElementById("danoFlash");
 
 function mostrarBanner(titulo, sub) {
     if (!elBanner) return;
@@ -1063,6 +1071,11 @@ function esconderBanner() {
 }
 
 function atualizarGameHud() {
+    // flash vermelho de dano: opacidade proporcional ao timer (pico ~0.5s)
+    if (elDanoFlash) {
+        const op = Math.min(1, Math.max(0, Game.danoFlash / 0.5));
+        elDanoFlash.style.opacity = op.toFixed(2);
+    }
     if (elScore) elScore.textContent = Game.pontuacao;
     if (elMeta) {
         const vel = Math.round(velocidadeMundoAtual() * 10);   // "km/h" fictício
