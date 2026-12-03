@@ -59,27 +59,17 @@ const GAME_CONFIG = {
     lateralDistMin: 9.0,            // distância mínima do centro (fora do corredor)
     lateralDistMax: 55.0,           // distância máxima (espalha para dar largura)
     
-    // O portão É a própria MURALHA DE PICOS (montanhas) — reaproveitada.
-    // Ela vem UMA vez, a nave passa pelo VALE CENTRAL (x≈0) e some (não volta).
-    portalZ: -110.0,                // onde a muralha nasce (à frente) na abertura
+    // O portão É a MONTANHA original (a mais alta, centralizada sobre a rua).
+    // A nave passa por um TÚNEL no meio: vão livre em |x| < portalVaoMeia,
+    // até a altura portalVaoAltura. Fora desse vão, a montanha é sólida
+    // (bater custa vida). Vem UMA vez e some (não volta).
+    portalZ: -110.0,                // onde a montanha nasce (à frente) na abertura
     portalCruzaZ: 6.0,              // ao passar deste Z, a partida começa
-    portalProf: 6.0,                // profundidade (em Z) da faixa de colisão da muralha
+    portalProf: 8.0,                // profundidade (em Z) da faixa de colisão
     portalRaioColisao: 0.6,         // folga de colisão
-    // Perfil dos picos (silhueta): cada pico tem centro x e altura.
-    // A nave voa em x ∈ [-limiteX, limiteX] (±7); por isso há picos DENTRO
-    // desse alcance (x=±5) que são obstáculos reais, e o VALE central
-    // (|x| < portalValeMeia) fica livre para passar. Picos afastados
-    // (x=±16, ±27) são a muralha visual (fora do alcance da nave).
-    portalPicos: [
-        { x: -27, h: 15 },
-        { x: -16, h: 17 },
-        { x:  -5, h: 12 },
-        { x:   5, h: 12 },
-        { x:  16, h: 17 },
-        { x:  27, h: 15 },
-    ],
-    portalPicoLargura: 9.0,         // largura da base de cada pico (para a silhueta)
-    portalValeMeia: 2.5,            // meia-largura do vale central livre (|x| < isto)
+    portalVaoMeia: 3.5,             // meia-largura do túnel central livre (|x| < isto)
+    portalVaoAltura: 9.0,           // altura livre do túnel (a nave passa abaixo disto)
+    portalAlturaSolida: 17.0,       // altura "cheia" da montanha fora do vão (bloqueio)
 
 
     // --- inimigos ---
@@ -697,7 +687,84 @@ function criarExplosao(x, y, z) {
 // RESOLUÇÃO DE COLISÕES (as "consequências" das regras)
 // ==================================================
 
-// Altura da MURALHA DE PICOS em um dado X (silhueta em zigue-zague).
+function resolverColisoes() {
+    const c = Game.config;
+    const n = Game.nave;
+
+    // 1) TIRO x INIMIGO -> destrói inimigo, soma pontos, gera explosão
+    for (const tiro of Game.tiros) {
+        if (tiro.consumido) continue;
+        for (const e of Game.inimigos) {
+            if (!e.vivo) continue;
+            const rE = c.raioInimigo * (e.escala || 1.0);
+            if (colide(tiro.x, tiro.y, tiro.z, c.raioTiro, e.x, e.y, e.z, rE)) {
+                e.vivo = false;
+                tiro.consumido = true;
+                Game.pontuacao += c.pontosPorInimigo;
+                Game.stats.destruidos++;
+                criarExplosao(e.x, e.y, e.z);
+                break;
+            }
+        }
+    }
+    Game.tiros = Game.tiros.filter(t => !t.consumido);
+    Game.inimigos = Game.inimigos.filter(e => e.vivo);
+
+    // 2) NAVE x INIMIGO -> perde vida (salvo durante boost), explode inimigo
+    for (const e of Game.inimigos) {
+        if (!e.vivo) continue;
+        const rE = c.raioInimigo * (e.escala || 1.0);
+        if (colide(n.x, n.y, n.z, c.raioNave, e.x, e.y, e.z, rE)) {
+            e.vivo = false;
+            criarExplosao(e.x, e.y, e.z);
+            if (!boostAtivo()) {
+                Game.vidas -= 1;
+            }
+        }
+    }
+    Game.inimigos = Game.inimigos.filter(e => e.vivo);
+
+    // 3) NAVE x ANEL -> coleta, soma pontos
+    for (const r of Game.aneis) {
+        if (r.coletado) continue;
+        if (colide(n.x, n.y, n.z, c.raioNave, r.x, r.y, r.z, c.raioAnel)) {
+            r.coletado = true;
+            Game.pontuacao += c.pontosPorAnel;
+            Game.stats.coletados++;
+        }
+    }
+    Game.aneis = Game.aneis.filter(r => !r.coletado);
+
+    // 4) NAVE x PRÉDIO -> bater num prédio custa uma vida (esfera x AABB)
+    if (Game.invulnDano <= 0 && !boostAtivo()) {
+        for (const p of Game.predios) {
+            if (p.atingido) continue;
+            const rP = c.raioNave + c.margemPredio;
+            if (colideEsferaCaixa(n, p.x - p.w/2, p.x + p.w/2, 0, p.h, p.z - p.d/2, p.z + p.d/2, rP)) {
+                p.atingido = true;
+                Game.vidas -= 1;
+                Game.invulnDano = 1.0;
+                criarExplosao(n.x, Math.max(c.alturaMin, n.y), n.z - 0.5);
+                break;
+            }
+        }
+    }
+}
+
+// Colisão esfera x caixa dada por limites explícitos (min/max em X,Y,Z).
+function colideEsferaCaixa(nave, minX, maxX, minY, maxY, minZ, maxZ, raio) {
+    const cx = Math.max(minX, Math.min(nave.x, maxX));
+    const cy = Math.max(minY, Math.min(nave.y, maxY));
+    const cz = Math.max(minZ, Math.min(nave.z, maxZ));
+    const dx = nave.x - cx, dy = nave.y - cy, dz = nave.z - cz;
+    return (dx*dx + dy*dy + dz*dz) <= (raio * raio);
+}
+
+// ==================================================
+// COLISÃO NA ABERTURA: nave x MONTANHA-PORTAL (silhueta)
+// A nave está DENTRO da montanha se, na faixa de Z do portão, estiver abaixo
+// da silhueta na sua posição X. Passar pelo VÃO (silhueta baixa) é seguro.
+// ==================================================
 function alturaPicoPortal(x) {
     const c = Game.config;
     if (Math.abs(x) < c.portalValeMeia) return 0;
@@ -713,11 +780,6 @@ function alturaPicoPortal(x) {
     return alt;
 }
 
-// ==================================================
-// COLISÃO NA ABERTURA: nave x MURALHA DE PICOS (montanhas)
-// A nave está DENTRO de um pico se, na faixa de Z do portão, estiver abaixo
-// da silhueta do pico na sua posição X. Passar pelo VALE central é seguro.
-// ==================================================
 function resolverColisoesAbertura() {
     const c = Game.config;
     const n = Game.nave;
@@ -735,49 +797,6 @@ function resolverColisoesAbertura() {
     }
 }
 
-
-// Colisão esfera x caixa dada por limites explícitos (min/max em X,Y,Z).
-function colideEsferaCaixa(nave, minX, maxX, minY, maxY, minZ, maxZ, raio) {
-    const cx = Math.max(minX, Math.min(nave.x, maxX));
-    const cy = Math.max(minY, Math.min(nave.y, maxY));
-    const cz = Math.max(minZ, Math.min(nave.z, maxZ));
-    const dx = nave.x - cx, dy = nave.y - cy, dz = nave.z - cz;
-    return (dx*dx + dy*dy + dz*dz) <= (raio * raio);
-}
-
-// ==================================================
-// COLISÃO NA ABERTURA: nave x ARCO (duas pernas laterais + travessa no topo)
-// A nave deve passar pelo VÃO central embaixo. Bater numa perna (laterais)
-// ou na travessa (parte de cima) custa uma vida. Caminho livre:
-//   |x| < portalVao  E  y < portalAlturaVao
-// ==================================================
-function resolverColisoesAbertura() {
-    const c = Game.config;
-    const n = Game.nave;
-    const p = Game.portal;
-    if (!p || Game.invulnDano > 0 || boostAtivo()) return;
-
-    const r    = c.raioNave + c.portalRaioColisao;
-    const vao  = c.portalVao;            // meia-largura do vão central
-    const pl   = c.portalPernaLarg;      // largura de cada perna
-    const topo = c.portalAltura;         // altura total
-    const yVao = c.portalAlturaVao;      // altura livre embaixo
-    const prof = c.portalProf;
-    const zMin = p.z - prof / 2, zMax = p.z + prof / 2;
-
-    // perna esquerda: de x = -(vao+pl) a -vao, do chão ao topo
-    const bateEsq = colideEsferaCaixa(n, -(vao + pl), -vao, 0, topo, zMin, zMax, r);
-    // perna direita
-    const bateDir = colideEsferaCaixa(n, vao, vao + pl, 0, topo, zMin, zMax, r);
-    // travessa superior: cobre o vão central, mas só acima da altura livre
-    const bateTopo = colideEsferaCaixa(n, -vao, vao, yVao, topo, zMin, zMax, r);
-
-    if (bateEsq || bateDir || bateTopo) {
-        Game.vidas -= 1;
-        Game.invulnDano = 1.0;
-        criarExplosao(n.x, Math.max(c.alturaMin, n.y), n.z - 0.5);
-    }
-}
 
 // ==================================================
 // CONDIÇÕES DE VITÓRIA / DERROTA

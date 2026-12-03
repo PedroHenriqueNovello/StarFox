@@ -327,29 +327,21 @@ function createLowHouse() {
     return mb.build();
 }
 
-// ==================================================
-// PORTÃO DE ENTRADA = MURALHA DE PICOS (reaproveita addMountain)
-// --------------------------------------------------
-// Mesma estrutura visual das montanhas do fundo, montada como UMA instância:
-// fileira de picos com um VALE central livre (sem pico perto de x=0), por
-// onde a nave passa. Em z=0 ao redor da origem; main.js translada por portal.z.
-// As posições/alturas devem BATER com GAME_CONFIG.portalPicos (colisão).
-// ==================================================
+// PORTAL DE ENTRADA = as MONTANHAS originais do cenário (sem as torres).
+// Reaproveita addMountain com os MESMOS parâmetros do createBuildings
+// original: a montanha mais alta (x=2, h=16) fica centralizada sobre a rua.
+// A passagem pelo meio é tratada na COLISÃO (game.js): há um vão livre no
+// centro (|x| < portalVaoMeia) até certa altura, como um túnel na rua.
+// Posicionadas em z=0; main.js translada por portal.z.
 function createPortal() {
     const mb = new MeshBuilder();
 
-    const picos = [
-        { x: -27, h: 15 }, { x: -16, h: 17 }, { x:  -5, h: 12 },
-        { x:   5, h: 12 }, { x:  16, h: 17 }, { x:  27, h: 15 },
-    ];
-    const largura = 9.0;   // = GAME_CONFIG.portalPicoLargura
-
-    for (const pk of picos) {
-        const t = (pk.h - 12) / 5;
-        const cor  = [0.30 + t*0.06, 0.46 + t*0.05, 0.58 + t*0.03];
-        const neve = [0.84, 0.91, 0.93];
-        addMountain(mb, pk.x, 0, largura, pk.h, cor, neve);
-    }
+    // mesmas 5 montanhas do createBuildings original (x, z-rel, largura, altura)
+    addMountain(mb, -15, 2,  22, 12, [0.30, 0.48, 0.58], [0.84, 0.91, 0.92]);
+    addMountain(mb,   2, -2, 29, 16, [0.25, 0.43, 0.54], [0.88, 0.94, 0.94]);  // a mais alta, no centro
+    addMountain(mb,  20, 1,  24, 11, [0.34, 0.52, 0.61], [0.82, 0.90, 0.91]);
+    addMountain(mb, -31, 6,  18, 8,  [0.37, 0.55, 0.63], [0.80, 0.88, 0.90]);
+    addMountain(mb,  34, 5,  19, 9,  [0.32, 0.50, 0.59], [0.84, 0.91, 0.92]);
 
     return mb.build();
 }
