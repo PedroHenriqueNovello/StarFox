@@ -18,7 +18,6 @@
     --sf-vermelho: #ff6b6b;
   }
 
-  /* --- tema do jogo (céu de Corneria -> noite) --- */
   .reveal {
     font-family: "Segoe UI", system-ui, sans-serif;
     color: #e6edf5;
@@ -48,12 +47,10 @@
   .reveal strong { color: var(--sf-ouro); }
   .reveal em { color: var(--sf-verde); font-style: normal; }
 
-  /* listas */
   .reveal ul { line-height: 1.4em; font-size: 0.85em; }
   .reveal li::marker { color: var(--sf-ciano); }
   .reveal p { line-height: 1.35em; }
 
-  /* cartão para destacar blocos */
   .card {
     background: rgba(10, 22, 40, 0.65);
     border: 1px solid rgba(53,201,232,0.35);
@@ -62,7 +59,6 @@
     box-shadow: 0 6px 24px rgba(0,0,0,0.4);
   }
 
-  /* imagens de screenshot — altura limitada para nunca estourar o slide */
   .shot {
     border: 2px solid rgba(53,201,232,0.5);
     border-radius: 8px;
@@ -72,7 +68,6 @@
   }
   .legenda-img { font-size: 0.45em; color: #9fb3c8; margin-top: 6px; }
 
-  /* código */
   .reveal pre {
     box-shadow: 0 6px 24px rgba(0,0,0,0.5);
     width: 100%;
@@ -80,11 +75,9 @@
   }
   .reveal pre code { border-radius: 8px; padding: 14px 16px; }
 
-  /* duas colunas */
   .cols { display: flex; gap: 32px; align-items: center; justify-content: center; }
   .cols > div { flex: 1; }
 
-  /* badges de tecnologia */
   .badges span {
     display: inline-block;
     background: rgba(53,201,232,0.15);
@@ -113,20 +106,16 @@
 <div class="reveal">
 <div class="slides">
 
-  <!-- ===================== CAPA ===================== -->
-  <section data-background-image="img/inicial.png" data-background-opacity="0.22">
+  <!-- ===================== CAPA (fundo só com o gradiente do tema) ===================== -->
+  <section>
     <h1 class="titulo-jogo">STAR FOX 3D</h1>
     <p class="sub">ARWING SOBRE CORNERIA</p>
-    <p style="margin-top:24px; font-size:0.7em; color:#cfd8ea;">
-      Projeto Final de <strong>Computação Gráfica</strong><br>
-      WebGL 2 puro — sem engines externas
+    <p style="margin-top:34px; font-size:0.72em; color:#cfd8ea;">
+      Projeto Final de <strong>Computação Gráfica</strong>
     </p>
-    <p style="font-size:0.5em; color:#8aa0bd; margin-top:30px;">
+    <p style="font-size:0.5em; color:#8aa0bd; margin-top:34px;">
       Henrique Ribeiro · Letícia Moreira · Lucas Gazale ·
       Nícolas Cabanas · Pedro Novello
-    </p>
-    <p style="font-size:0.45em; color:#5a6b80; margin-top:20px;">
-      ← → para navegar · <strong>S</strong> notas do apresentador
     </p>
   </section>
 
@@ -216,6 +205,25 @@ arwing.modelTransform = m;
       </ul>
     </section>
     <section>
+      <h3>Posicionamento da câmera</h3>
+      <p style="font-size:0.72em;">Cada modo devolve <code>eye</code> (posição)
+         e <code>target</code> (alvo). A de perseguição fica atrás e acima da
+         nave, acompanhando-a; a matriz de visão sai de
+         <code>lookAt(eye, target, up)</code>.</p>
+      <pre><code class="language-javascript" data-trim data-line-numbers>
+function computeCamera(alvoNave, time) {
+    switch (camMode) {
+        case 1: { // PERSEGUIÇÃO: atrás e acima da nave
+            const eye = [alvoNave[0]-1.2, alvoNave[1]+2.2, alvoNave[2]+9.0];
+            return { eye,
+                target: [alvoNave[0], alvoNave[1]+0.5, alvoNave[2]-2.0], up };
+        }
+        // ... 0 (orbital, mouse), 2 (torre fixa), 3 (visão superior)
+    }
+}
+      </code></pre>
+    </section>
+    <section>
       <h3>Projeção perspectiva</h3>
       <pre><code class="language-javascript" data-trim data-line-numbers>
 function perspective(fovRad, aspect, near, far) {
@@ -257,7 +265,25 @@ function perspective(fovRad, aspect, near, far) {
       </div>
     </section>
     <section>
+      <h3>Modelo de Blinn-Phong</h3>
+      <p style="font-size:0.75em;">Cada fonte soma três componentes:
+         <strong>ambiente</strong> (base), <strong>difusa</strong>
+         (<code>max(dot(n, L), 0)</code>) e <strong>especular</strong>
+         (<em>halfway vector</em> entre luz e câmera).</p>
+      <pre><code class="language-glsl" data-trim data-line-numbers>
+vec3 light = u_ambient;                 // 1) ambiente
+vec3 L0  = normalize(u_lightDir0);
+float d0 = max(dot(n, L0), 0.0);        // 2) difusa
+vec3 h0  = normalize(L0 + toCamera);
+float s0 = pow(max(dot(n, h0), 0.0), 32.0) * 0.25; // 3) especular
+light += u_lightOn0 * (d0*u_lightColor0 + s0*u_lightColor0);
+      </code></pre>
+    </section>
+    <section>
       <h3>Farol (spotlight com cone)</h3>
+      <p style="font-size:0.72em;">Tem posição, direção e um <strong>cone</strong>
+         de abertura; a luz decai suavemente na borda via <code>smoothstep</code>
+         e atenua com a distância.</p>
       <pre><code class="language-glsl" data-trim data-line-numbers>
 vec3  L1   = normalize(u_lightPos1 - vWorldPos);
 float att1 = 1.0 / (1.0 + 0.008*dist1 + 0.0012*dist1*dist1); // atenuação
@@ -267,6 +293,19 @@ float cosAng = dot(normalize(-toL1), spot);
 float cone   = smoothstep(u_spotCosOuter, u_spotCosInner, cosAng); // cone suave
 
 light += u_lightOn1 * cone * att1 * (d1*u_lightColor1 + s1*u_lightColor1);
+      </code></pre>
+    </section>
+    <section>
+      <h3>Ciclo dia/noite automático</h3>
+      <p style="font-size:0.75em;">Um fator contínuo <code>fatorDia</code> (0 = noite,
+         1 = dia) oscila no tempo e <strong>interpola</strong> a intensidade do Sol,
+         a luz ambiente e a cor do céu/névoa — o farol acende sozinho ao escurecer.</p>
+      <pre><code class="language-javascript" data-trim data-line-numbers>
+lights.cicloFase += (Math.PI*2 / CICLO_DURACAO) * dt;
+lights.fatorDia = 0.5 + 0.5 * Math.sin(lights.cicloFase);  // 0..1 suave
+lights.ambient = lerp3(AMBIENTE_NOITE, AMBIENTE_DIA, f);   // interpola cores
+lights.ceuCor  = lerp3(CEU_NOITE,      CEU_DIA,      f);
+lights.holofote.on = (f < 0.45);                           // farol a noite
       </code></pre>
     </section>
   </section>
@@ -317,6 +356,9 @@ light += u_lightOn1 * cone * att1 * (d1*u_lightColor1 + s1*u_lightColor1);
     </section>
     <section>
       <h3>Colisão esfera × caixa (AABB)</h3>
+      <p style="font-size:0.72em;">Acha o ponto da caixa mais próximo do centro
+         da nave e compara a distância ao raio — usado para prédios e para o
+         túnel do portal.</p>
       <pre><code class="language-javascript" data-trim data-line-numbers>
 function colideEsferaCaixa(nave, minX, maxX, minY, maxY, minZ, maxZ, raio) {
     const cx = Math.max(minX, Math.min(nave.x, maxX)); // ponto mais próximo
@@ -325,6 +367,21 @@ function colideEsferaCaixa(nave, minX, maxX, minY, maxY, minZ, maxZ, raio) {
     const dx = nave.x-cx, dy = nave.y-cy, dz = nave.z-cz;
     return (dx*dx + dy*dy + dz*dz) <= (raio * raio);
 }
+      </code></pre>
+    </section>
+    <section>
+      <h3>Pontuação e fim de jogo</h3>
+      <p style="font-size:0.72em;">As consequências seguem as regras: acertar
+         inimigo soma pontos e explode; atingir a meta vence; perder as vidas
+         encerra. O recorde é guardado entre partidas.</p>
+      <pre><code class="language-javascript" data-trim data-line-numbers>
+// acerto de tiro no inimigo
+Game.pontuacao += c.pontosPorInimigo;   // +100
+criarExplosao(e.x, e.y, e.z);
+
+// condições de término
+if (Game.pontuacao >= c.pontuacaoVitoria) mudarFase(FASE.VITORIA); // 3000
+if (Game.vidas <= 0)                      mudarFase(FASE.DERROTA);
       </code></pre>
     </section>
   </section>
@@ -372,18 +429,26 @@ function colideEsferaCaixa(nave, minX, maxX, minY, maxY, minZ, maxZ, raio) {
     </div>
   </section>
 
+  <!-- ===================== GANCHO PARA A DEMO ===================== -->
+  <section data-background-image="img/inicial.png" data-background-opacity="0.3">
+    <h1 style="font-size:1.9em; color:#ffe066; text-shadow:0 2px 10px #000;">▶ Demonstração ao vivo</h1>
+    <p style="font-size:0.8em; color:#ffe066; margin-top:22px; text-shadow:0 2px 8px #000;">
+      Vamos ver o jogo rodando!
+    </p>
+  </section>
+
   <!-- ===================== ENCERRAMENTO ===================== -->
   <section data-background-image="img/noite.png" data-background-opacity="0.25">
     <h1 class="titulo-jogo">Obrigado!</h1>
     <p class="sub">STAR FOX 3D — ARWING SOBRE CORNERIA</p>
   </section>
 
+
 </div>
 </div>
 
 <div class="rodape">Star Fox 3D · Computação Gráfica</div>
 
-<!-- Reveal.js runtime + plugin de código -->
 <script src="https://cdn.jsdelivr.net/npm/reveal.js@5/dist/reveal.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/highlight/highlight.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/reveal.js@5/plugin/notes/notes.js"></script>
@@ -393,8 +458,6 @@ function colideEsferaCaixa(nave, minX, maxX, minY, maxY, minZ, maxZ, raio) {
     slideNumber: 'c/t',
     transition: 'slide',
     backgroundTransition: 'fade',
-    // dimensões base + escala: o Reveal encolhe o slide para caber na tela,
-    // evitando que o conteúdo seja cortado embaixo em tela cheia.
     width: 1100,
     height: 760,
     margin: 0.06,
