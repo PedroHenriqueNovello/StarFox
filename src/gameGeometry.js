@@ -326,3 +326,37 @@ function createLowHouse() {
 
     return mb.build();
 }
+
+// PORTAL DE ENTRADA = as MONTANHAS originais do cenário (sem as torres).
+// Reaproveita addMountain com os MESMOS parâmetros do createBuildings
+// original: a montanha mais alta (x=2, h=16) fica centralizada sobre a rua.
+// A passagem pelo meio é tratada na COLISÃO (game.js): há um vão livre no
+// centro (|x| < portalVaoMeia) até certa altura, como um túnel na rua.
+// Posicionadas em z=0; main.js translada por portal.z.
+function createPortal() {
+    const mb = new MeshBuilder();
+
+    // mesmas 5 montanhas do createBuildings original (x, z-rel, largura, altura)
+    // X deslocado em -2 em relação ao createBuildings original, para que a
+    // montanha mais alta fique exatamente em x=0 (centro da rua / da nave).
+    addMountain(mb, -17, 2,  22, 12, [0.30, 0.48, 0.58], [0.84, 0.91, 0.92]);
+    addMountain(mb,   0, -2, 29, 16, [0.25, 0.43, 0.54], [0.88, 0.94, 0.94]);  // a mais alta, no centro
+    addMountain(mb,  18, 1,  24, 11, [0.34, 0.52, 0.61], [0.82, 0.90, 0.91]);
+    addMountain(mb, -33, 6,  18, 8,  [0.37, 0.55, 0.63], [0.80, 0.88, 0.90]);
+    addMountain(mb,  32, 5,  19, 9,  [0.32, 0.50, 0.59], [0.84, 0.91, 0.92]);
+
+    return mb.build();
+}
+
+// ==================================================
+// SPEED STREAK — risco fino e comprido (rastro de luz)
+// ==================================================
+function createSpeedStreak() {
+    const mb = new MeshBuilder();
+    const cor = [1.0, 1.0, 1.0];
+    const r = 0.06;   // meia-espessura
+    const c = 3.0;    // metade do comprimento em Z
+    mb.quad([-r, 0, -c], [r, 0, -c], [r, 0, c], [-r, 0, c], cor);
+    mb.quad([0, -r, -c], [0, r, -c], [0, r, c], [0, -r, c], cor);
+    return mb.build();
+}

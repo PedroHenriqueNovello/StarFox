@@ -42,34 +42,46 @@ const GAME_CONFIG = {
     // --- mundo rolando (sensação de velocidade) ---
     // A nave fica praticamente parada em Z; o CENÁRIO rola em direção a ela.
     // Isso dá a sensação de voo para frente em velocidade fixa.
-    velocidadeMundo: 22.0,          // unidades/seg que o cenário "desce" (em +Z)
+    velocidadeMundo: 40.0,          // unidades/seg que o cenário "desce" (bem mais rápido)
 
     // --- prédios (cenário que também é obstáculo) ---
-    // Spawn bem mais longe = mais profundidade (os prédios surgem pequenos
-    // no horizonte e crescem ao se aproximar).
-    predioSpawnZ: -120.0,           // onde um prédio reaparece ao reciclar
+    // Spawn um pouco mais perto (antes -180): reduz o tempo "parado no fundo".
+    predioSpawnZ: -150.0,           // onde um prédio reaparece ao reciclar
     predioDespawnZ: 20.0,           // ao passar disso, recicla para a frente
     faixaVoo: 6.0,                  // meia-largura do corredor livre no centro
     pontosPorPredioEvitado: 0,      // (sem bônus; são só obstáculos)
 
     // --- cenário lateral decorativo (mix urbano + natural, sem colisão) ---
-    lateralSpawnZ: -120.0,          // onde a decoração lateral reaparece
+    lateralSpawnZ: -180.0,          // onde a decoração lateral reaparece
     lateralDespawnZ: 20.0,          // ao passar disso, recicla para a frente
-    lateralPassoZ: 7.0,             // espaçamento entre props laterais
+    lateralPassoZ: 5.0,             // espaçamento entre props laterais
     lateralDistMin: 9.0,            // distância mínima do centro (fora do corredor)
-    lateralDistMax: 30.0,           // distância máxima (espalha para dar largura)
+    lateralDistMax: 55.0,           // distância máxima (espalha para dar largura)
+    
+    // O portão É a MONTANHA original (a mais alta, centralizada sobre a rua).
+    // A nave passa por um TÚNEL no meio: vão livre em |x| < portalVaoMeia,
+    // até a altura portalVaoAltura. Fora desse vão, a montanha é sólida
+    // (bater custa vida). Vem UMA vez e some (não volta).
+    portalZ: -110.0,                // onde a montanha nasce (à frente) na abertura
+    portalCruzaZ: 6.0,              // ao passar deste Z, a partida começa
+    portalProf: 8.0,                // profundidade (em Z) da faixa de colisão
+    portalRaioColisao: 0.6,         // folga de colisão
+    portalVaoMeia: 3.5,             // meia-largura do túnel central livre (|x| < isto)
+    portalVaoAltura: 9.0,           // altura livre do túnel (a nave passa abaixo disto)
+    portalAlturaSolida: 17.0,       // altura "cheia" da montanha fora do vão (bloqueio)
+
 
     // --- inimigos ---
-    inimigoVelocidade: 18.0,  // velocidade com que avançam (em +Z, em direção ao jogador)
-    inimigoSpawnZ: -110.0,    // nascem bem à frente (mais profundidade)
+    inimigoVelocidade: 30.0,  // acompanha o mundo mais rápido
+    inimigoSpawnZ: -100.0,    // nascem à frente
     inimigoDespawnZ: 14.0,    // passou da nave: escapou
     intervaloSpawnInimigo: 1.15,
     pontosPorInimigo: 100,
 
     // --- coletáveis (anéis) ---
-    anelSpawnZ: -110.0,
+    anelSpawnZ: -100.0,
     anelDespawnZ: 14.0,
-    anelVelocidade: 16.0,
+    anelVelocidade: 28.0,
     intervaloSpawnAnel: 3.4,
     pontosPorAnel: 75,
 
@@ -89,10 +101,15 @@ const GAME_CONFIG = {
 // Fases possíveis do jogo
 const FASE = {
     PRONTO:   "pronto",    // tela inicial, aguardando começar
+    ABERTURA: "abertura",  // voando até o PORTÃO; o jogo "real" ainda não começou
     JOGANDO:  "jogando",
     VITORIA:  "vitoria",
     DERROTA:  "derrota",
 };
+
+// Nome original do cenário (trocadilho com "Corneria")
+const NOME_CIDADE = "Nova Córnea";
+const NOME_PORTAL = "Portão de Nova Córnea";
 
 const Game = {
     config: GAME_CONFIG,
@@ -120,10 +137,13 @@ const Game = {
     explosoes: [],    // { x, y, z, t, duracao }
     predios: [],      // { x, z, w, h, d, tipo, cor, lado } — cenário/obstáculo
     lateral: [],      // { x, z, tipo, escala, cor, giro } — decoração lateral (sem colisão)
+    streaks: [],      // { x, y, z } — riscos de velocidade (periferia)
+    portal: null,     // { z } — portão de entrada (só durante a ABERTURA)
 
     // --- mundo rolando ---
     mundoScroll: 0,   // distância acumulada que o cenário "desceu" (para rolar a textura do chão/pista)
     invulnDano: 0,    // janela curta de invulnerabilidade após tomar dano (evita perder várias vidas de uma vez)
+    danoFlash: 0,     // temporizador do feedback de dano (flash vermelho + shake), decai no tempo
 
     // --- controle de spawn / tempo ---
     tempo: 0,
@@ -181,12 +201,13 @@ function mudarFase(novaFase) {
 
 function iniciarPartida() {
     resetarEstado();
-    mudarFase(FASE.JOGANDO);
+    // começa na ABERTURA: voa até cruzar o PORTÃO; só então o jogo "real" inicia
+    mudarFase(FASE.ABERTURA);
 }
 
 function reiniciarPartida() {
     resetarEstado();
-    mudarFase(FASE.JOGANDO);
+    mudarFase(FASE.ABERTURA);
 }
 
 function resetarEstado() {
@@ -201,6 +222,7 @@ function resetarEstado() {
     Game.tempo = 0;
     Game.mundoScroll = 0;
     Game.invulnDano = 0;
+    Game.danoFlash = 0;
     Game.tempoUltimoTiro = -999;
     Game.boostInicioEm = -999;
     Game.boostAtivoAte = 0;
@@ -210,6 +232,9 @@ function resetarEstado() {
     Game.stats = { destruidos: 0, coletados: 0, escaparam: 0, tiros: 0 };
     inicializarPredios();
     inicializarLateral();
+    inicializarStreaks();
+    // portão de entrada começa à frente; some ao ser cruzado
+    Game.portal = { z: c.portalZ, cruzado: false };
 }
 
 // ==================================================
@@ -255,9 +280,13 @@ function inicializarLateral() {
     const c = Game.config;
     Game.lateral = [];
     for (let z = c.lateralSpawnZ; z < c.lateralDespawnZ; z += c.lateralPassoZ) {
-        // várias peças por "fatia" de Z, dos dois lados, para encher as bordas
+        // várias peças por "fatia" de Z, dos dois lados, para encher as bordas.
+        // Duas garantidas por lado + extras aleatórios = bordas bem povoadas.
+        Game.lateral.push(gerarLateral(z, -1));
         Game.lateral.push(gerarLateral(z, -1));
         Game.lateral.push(gerarLateral(z,  1));
+        Game.lateral.push(gerarLateral(z,  1));
+        if (Math.random() < 0.7) Game.lateral.push(gerarLateral(z + 2, Math.random() < 0.5 ? -1 : 1));
         if (Math.random() < 0.5) Game.lateral.push(gerarLateral(z + 3, Math.random() < 0.5 ? -1 : 1));
     }
 }
@@ -271,6 +300,35 @@ function atualizarLateral(dt) {
             const novo = gerarLateral(c.lateralSpawnZ + (l.z - c.lateralDespawnZ));
             Object.assign(l, novo);
         }
+    }
+}
+
+// ==================================================
+// SPEED STREAKS (riscos de velocidade)
+// ==================================================
+const STREAK_SPAWN_Z   = -60.0;
+const STREAK_DESPAWN_Z = 25.0;
+const STREAK_VEL_MULT  = 1.8;   // riscos passam mais rápido que o cenário
+
+function gerarStreak(z) {
+    const lado = Math.random() < 0.5 ? -1 : 1;
+    const x = lado * (6 + Math.random() * 20);
+    const y = 1 + Math.random() * 12;
+    return { x, y, z };
+}
+
+function inicializarStreaks() {
+    Game.streaks = [];
+    for (let i = 0; i < 40; i++) {
+        Game.streaks.push(gerarStreak(STREAK_SPAWN_Z + Math.random() * (STREAK_DESPAWN_Z - STREAK_SPAWN_Z)));
+    }
+}
+
+function atualizarStreaks(dt) {
+    const v = velocidadeMundoAtual() * STREAK_VEL_MULT;
+    for (const s of Game.streaks) {
+        s.z += v * dt;
+        if (s.z > STREAK_DESPAWN_Z) Object.assign(s, gerarStreak(STREAK_SPAWN_Z));
     }
 }
 
@@ -410,11 +468,42 @@ function boostGiroProgresso() {
 // SPAWN DE ENTIDADES
 // ==================================================
 
+// Três TIPOS de inimigo com características próprias (cor, tamanho, brilho,
+// velocidade e intensidade do zigue-zague). O tipo é sorteado no spawn.
+//  - caca    : padrão, vermelho, equilibrado
+//  - veloz   : menor, azul, rápido e com zigue-zague forte (difícil de mirar)
+//  - tanque  : maior, roxo, lento e mais estável (alvo grande, porém firme)
+const INIMIGO_TIPOS = {
+    caca:   { cor: [0.85, 0.22, 0.22], emissive: [0.35, 0.05, 0.05], escala: 1.0, velMult: 1.0,  zig: 0.8 },
+    veloz:  { cor: [0.25, 0.55, 0.95], emissive: [0.08, 0.22, 0.45], escala: 0.7, velMult: 1.55, zig: 1.8 },
+    tanque: { cor: [0.65, 0.30, 0.80], emissive: [0.28, 0.10, 0.38], escala: 1.5, velMult: 0.7,  zig: 0.3 },
+};
+
+function sortearTipoInimigo() {
+    const r = Math.random();
+    // pesos: caca 0.5, veloz 0.3, tanque 0.2
+    if (r < 0.5) return "caca";
+    if (r < 0.8) return "veloz";
+    return "tanque";
+}
+
 function spawnInimigo() {
     const c = Game.config;
+    const nome = sortearTipoInimigo();
+    const t = INIMIGO_TIPOS[nome];
     const x = (Math.random() * 2 - 1) * (c.limiteX - 0.5);
     const y = c.alturaMin + Math.random() * (c.alturaMax - c.alturaMin);
-    Game.inimigos.push({ x, y, z: c.inimigoSpawnZ, vivo: true, fase: Math.random() * 6.28 });
+    Game.inimigos.push({
+        x, y, z: c.inimigoSpawnZ,
+        vivo: true,
+        fase: Math.random() * 6.28,
+        tipo: nome,
+        cor: t.cor,
+        emissive: t.emissive,
+        escala: t.escala,
+        velMult: t.velMult,
+        zig: t.zig,
+    });
 }
 
 function spawnAnel() {
@@ -441,8 +530,8 @@ function colide(ax, ay, az, ar, bx, by, bz, br) {
 
 function atualizarJogo(dt) {
 
-    if (Game.fase !== FASE.JOGANDO) {
-        // mesmo parado, mantém um leve embalo visual na nave
+    // Telas estáticas (PRONTO / VITÓRIA / DERROTA): nave só dá um embalo leve.
+    if (Game.fase !== FASE.JOGANDO && Game.fase !== FASE.ABERTURA) {
         Game.nave.roll += (0 - Game.nave.roll) * 0.1;
         return;
     }
@@ -450,19 +539,48 @@ function atualizarJogo(dt) {
     const c = Game.config;
     Game.tempo += dt;
     if (Game.invulnDano > 0) Game.invulnDano -= dt;
+    if (Game.danoFlash  > 0) Game.danoFlash  -= dt;
 
+    // --- comum às duas fases ativas: mundo rola, nave controla, cenário anda ---
     atualizarMundo(dt);
     atualizarMovimentoJogador(dt);
     atualizarAcoes();
     atualizarTiros(dt);
+    atualizarPredios(dt);
+    atualizarLateral(dt);
+    atualizarStreaks(dt);
+    atualizarExplosoes(dt);
+
+    if (Game.fase === FASE.ABERTURA) {
+        // --- ABERTURA: só o PORTÃO se aproxima; nada de inimigos/anéis/pontos ---
+        atualizarPortal(dt);
+        resolverColisoesAbertura();
+        verificarFimDeJogo();   // ainda pode perder as vidas batendo no portão
+        return;
+    }
+
+    // --- JOGANDO: o jogo "real" ---
     atualizarSpawns(dt);
     atualizarInimigos(dt);
     atualizarAneis(dt);
-    atualizarPredios(dt);
-    atualizarLateral(dt);
-    atualizarExplosoes(dt);
     resolverColisoes();
     verificarFimDeJogo();
+}
+
+// ---- PORTÃO: aproxima com o mundo; ao ser cruzado, começa a partida ----
+function atualizarPortal(dt) {
+    const c = Game.config;
+    const p = Game.portal;
+    if (!p) return;
+
+    p.z += velocidadeMundoAtual() * dt;
+
+    // cruzou a nave? então o jogo "real" começa e o portão some (não volta)
+    if (!p.cruzado && p.z > c.portalCruzaZ) {
+        p.cruzado = true;
+        Game.portal = null;
+        mudarFase(FASE.JOGANDO);
+    }
 }
 
 // ---- mundo rolando (velocidade fixa; boost acelera) ----
@@ -545,9 +663,9 @@ function atualizarSpawns(dt) {
 function atualizarInimigos(dt) {
     const c = Game.config;
     for (const e of Game.inimigos) {
-        e.z += c.inimigoVelocidade * dt;
-        // leve zigue-zague para dificultar a mira
-        e.x += Math.sin(Game.tempo * 2 + e.fase) * 0.8 * dt;
+        e.z += c.inimigoVelocidade * (e.velMult || 1.0) * dt;
+        // zigue-zague por tipo (veloz balança mais; tanque quase reto)
+        e.x += Math.sin(Game.tempo * 2 + e.fase) * (e.zig !== undefined ? e.zig : 0.8) * dt;
     }
 
     // inimigos que passaram da nave sem serem destruídos = escaparam (penalidade)
@@ -599,6 +717,17 @@ function criarExplosao(x, y, z) {
     Game.explosoes.push({ x, y, z, t: 0, duracao: 0.35 });
 }
 
+// Aplica dano à nave de forma centralizada: tira uma vida, liga a janela de
+// invulnerabilidade, dispara o FEEDBACK de dano (flash vermelho + shake da
+// câmera, lido por main.js via Game.danoFlash) e gera uma explosão na nave.
+function aplicarDano() {
+    Game.vidas -= 1;
+    Game.invulnDano = 1.0;
+    Game.danoFlash  = 0.5;
+    const n = Game.nave;
+    criarExplosao(n.x, Math.max(Game.config.alturaMin, n.y), n.z - 0.5);
+}
+
 // ==================================================
 // RESOLUÇÃO DE COLISÕES (as "consequências" das regras)
 // ==================================================
@@ -612,7 +741,8 @@ function resolverColisoes() {
         if (tiro.consumido) continue;
         for (const e of Game.inimigos) {
             if (!e.vivo) continue;
-            if (colide(tiro.x, tiro.y, tiro.z, c.raioTiro, e.x, e.y, e.z, c.raioInimigo)) {
+            const rE = c.raioInimigo * (e.escala || 1.0);
+            if (colide(tiro.x, tiro.y, tiro.z, c.raioTiro, e.x, e.y, e.z, rE)) {
                 e.vivo = false;
                 tiro.consumido = true;
                 Game.pontuacao += c.pontosPorInimigo;
@@ -625,14 +755,15 @@ function resolverColisoes() {
     Game.tiros = Game.tiros.filter(t => !t.consumido);
     Game.inimigos = Game.inimigos.filter(e => e.vivo);
 
-    // 2) NAVE x INIMIGO -> perde vida (salvo durante boost = desvio), explode inimigo
+    // 2) NAVE x INIMIGO -> perde vida (salvo durante boost), explode inimigo
     for (const e of Game.inimigos) {
         if (!e.vivo) continue;
-        if (colide(n.x, n.y, n.z, c.raioNave, e.x, e.y, e.z, c.raioInimigo)) {
+        const rE = c.raioInimigo * (e.escala || 1.0);
+        if (colide(n.x, n.y, n.z, c.raioNave, e.x, e.y, e.z, rE)) {
             e.vivo = false;
-            criarExplosao(e.x, e.y, e.z);
-            if (!boostAtivo()) {
-                Game.vidas -= 1;
+            criarExplosao(e.x, e.y, e.z);          // explode o inimigo atingido
+            if (!boostAtivo() && Game.invulnDano <= 0) {
+                aplicarDano();                     // tira vida + flash/shake
             }
         }
     }
@@ -649,37 +780,53 @@ function resolverColisoes() {
     }
     Game.aneis = Game.aneis.filter(r => !r.coletado);
 
-    // 4) NAVE x PRÉDIO -> bater num prédio custa uma vida
-    //    (colisão esfera da nave contra a caixa AABB do prédio)
+    // 4) NAVE x PRÉDIO -> bater num prédio custa uma vida (esfera x AABB)
     if (Game.invulnDano <= 0 && !boostAtivo()) {
         for (const p of Game.predios) {
             if (p.atingido) continue;
-            if (colideEsferaCaixaPredio(n, p, c.raioNave + c.margemPredio)) {
+            const rP = c.raioNave + c.margemPredio;
+            if (colideEsferaCaixa(n, p.x - p.w/2, p.x + p.w/2, 0, p.h, p.z - p.d/2, p.z + p.d/2, rP)) {
                 p.atingido = true;
-                Game.vidas -= 1;
-                Game.invulnDano = 1.0;              // 1s de invulnerabilidade
-                criarExplosao(n.x, Math.max(c.alturaMin, n.y), n.z - 0.5);
+                aplicarDano();
                 break;
             }
         }
     }
 }
 
-// Colisão esfera (nave) x caixa do prédio.
-// O prédio ocupa X em [x-w/2, x+w/2], Z em [z-d/2, z+d/2], Y em [0, h].
-function colideEsferaCaixaPredio(nave, p, raio) {
-    const minX = p.x - p.w / 2, maxX = p.x + p.w / 2;
-    const minZ = p.z - p.d / 2, maxZ = p.z + p.d / 2;
-    const minY = 0,             maxY = p.h;
-
-    // ponto da caixa mais próximo do centro da nave
+// Colisão esfera x caixa dada por limites explícitos (min/max em X,Y,Z).
+function colideEsferaCaixa(nave, minX, maxX, minY, maxY, minZ, maxZ, raio) {
     const cx = Math.max(minX, Math.min(nave.x, maxX));
     const cy = Math.max(minY, Math.min(nave.y, maxY));
     const cz = Math.max(minZ, Math.min(nave.z, maxZ));
-
     const dx = nave.x - cx, dy = nave.y - cy, dz = nave.z - cz;
     return (dx*dx + dy*dy + dz*dz) <= (raio * raio);
 }
+
+// ==================================================
+// COLISÃO NA ABERTURA: nave x MONTANHA-PORTAL (com TÚNEL central)
+// A montanha bloqueia TODO o corredor, menos o TÚNEL no meio. A nave passa
+// se, na faixa de Z do portão, estiver DENTRO do vão:
+//     |x| < portalVaoMeia   E   y < portalVaoAltura
+// Fora disso (laterais ou alto demais), bate e perde uma vida.
+// ==================================================
+function resolverColisoesAbertura() {
+    const c = Game.config;
+    const n = Game.nave;
+    const p = Game.portal;
+    if (!p || Game.invulnDano > 0 || boostAtivo()) return;
+
+    const dz = Math.abs(p.z - n.z);
+    if (dz > c.portalProf / 2 + c.raioNave) return;
+
+    const r = c.portalRaioColisao;
+    const noTunel = Math.abs(n.x) < (c.portalVaoMeia - r) &&
+                    n.y < (c.portalVaoAltura - r);
+    if (noTunel) return;
+
+    aplicarDano();
+}
+
 
 // ==================================================
 // CONDIÇÕES DE VITÓRIA / DERROTA

@@ -100,6 +100,42 @@
             border: 1px solid #555;
         }
         #overlay .resumo { margin-top: 10px; font-family: monospace; color: #9cd0ff; }
+
+        /* flash vermelho de dano: cobre o canvas, opacidade setada via JS */
+        #danoFlash {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(ellipse at center,
+                        rgba(255,0,0,0) 35%, rgba(255,30,30,0.75) 100%);
+            opacity: 0;
+            pointer-events: none;
+            border-radius: 4px;
+        }
+
+        /* banner da fase de abertura: faixa no topo, não bloqueia o jogo */
+        #banner {
+            position: absolute;
+            top: 70px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            pointer-events: none;
+            transition: opacity 0.6s ease;
+        }
+        #banner.escondido { opacity: 0; }
+        #bannerTitulo {
+            font-size: 30px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            color: #9cd0ff;
+            text-shadow: 0 2px 8px #000, 0 0 18px rgba(80,160,255,0.6);
+        }
+        #bannerSub {
+            margin-top: 6px;
+            font-size: 15px;
+            color: #ffe066;
+            text-shadow: 0 1px 4px #000;
+        }
     </style>
 </head>
 <body>
@@ -109,13 +145,16 @@
         <p class="teclas">A nave voa para frente em velocidade fixa — desvie dos prédios!</p>
         <p class="teclas"><strong>Partida:</strong> Enter começar &nbsp;|&nbsp; R reiniciar</p>
         <p class="teclas"><strong>Câmeras:</strong> 1 Orbital &nbsp;|&nbsp; 2 Perseguição &nbsp;|&nbsp; 3 Torre fixa &nbsp;|&nbsp; 4 Visão superior &nbsp;|&nbsp; C cicla</p>
-        <p class="teclas"><strong>Luzes:</strong> Z Sol &nbsp;|&nbsp; X Farol da nave &nbsp;|&nbsp; F Névoa</p>
+        <p class="teclas"><strong>Dia/Noite:</strong> T liga/desliga ciclo automático &nbsp;|&nbsp; Z alterna dia/noite</p>
+        <p class="teclas"><strong>Luzes:</strong> X Farol da nave &nbsp;|&nbsp; F Névoa</p>
     </div>
 
     <div id="hud"></div>
 
     <div class="palco">
         <canvas id="canvas" width="800" height="600"></canvas>
+        <!-- flash vermelho de dano (opacidade controlada por main.js) -->
+        <div id="danoFlash"></div>        
 
         <!-- HUD de jogo (pontuação, meta, vidas, boost) -->
         <div id="gameHud">
@@ -129,6 +168,12 @@
             </div>
         </div>
 
+        <!-- banner da fase de abertura (aparece por cima, sem bloquear o jogo) -->
+        <div id="banner" class="escondido">
+            <div id="bannerTitulo"></div>
+            <div id="bannerSub"></div>
+        </div>
+
         <!-- tela de início / vitória / derrota -->
         <div id="overlay">
             <h1 id="overlayTitulo">STAR FOX</h1>
@@ -137,6 +182,7 @@
             <div class="dica" id="overlayDica"></div>
         </div>
     </div>
+
 
     <script src="m4.js"></script>
     <script src="textures.js"></script>
