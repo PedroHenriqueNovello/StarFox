@@ -372,7 +372,8 @@ const enemyObj     = createSceneObject(createEnemy());
 const ringObj      = createSceneObject(createRing());
 const explosionObj = createSceneObject(createExplosion());
 const buildingObj  = createSceneObject(createBuildingBlock(), { texture: TEX.building, texMix: 0.5 });
-const portalObj    = createSceneObject(createPortal());   // portão da fase de abertura
+// portão = muralha de picos (usa a mesma textura das montanhas/torres)
+const portalObj    = createSceneObject(createPortal(), { texture: TEX.building, texMix: 0.35 });
 
 // ---- decoração lateral (mix urbano + natural, sem colisão) ----
 const lateralObjs = {
@@ -819,12 +820,6 @@ function render() {
     drawObject(ground);
     drawObject(road);
 
-    // ---- backdrop distante (montanhas/torres originais) rolando ----
-    // Em vez de ficar parado (parecia uma estrutura "travada"), o conjunto
-    // rola em +Z junto com o mundo e volta para o fundo ao passar de um
-    // ciclo. Desenhamos em dois blocos deslocados para não haver emenda.
-    desenharBackdrop();
-
     drawObject(shadow);
 
     // decoração lateral (árvores, rochas, postes, casario) rolando
@@ -833,45 +828,13 @@ function render() {
     // prédios (cenário + obstáculos) rolando com o mundo
     desenharPredios();
 
-    // PORTÃO de entrada (só existe durante a fase de abertura)
+    // PORTÃO = muralha de picos: só existe durante a fase de abertura.
+    // Rola com o mundo (igual aos prédios) vindo de longe até a nave.
     if (Game.portal) {
         let mp = m4.identity();
         mp = m4.translate(mp, 0, 0, Game.portal.z);
         portalObj.modelTransform = mp;
-        portalObj.emissive = [0.05, 0.22, 0.30];   // leve brilho ciano no portão
         drawObject(portalObj);
-        portalObj.emissive = null;
-    }
-
-    // ==================================================
-    // BACKDROP DISTANTE (montanhas + torres originais) rolando/reciclando.
-    // A malha `buildings` tem seu conteúdo em torno de Z ≈ -22..-38. Deslocamos
-    // em +Z pelo scroll do mundo (módulo o tamanho do ciclo) e desenhamos duas
-    // cópias separadas por um ciclo, de modo que, quando uma sai, a outra já
-    // está cobrindo o fundo — dá a impressão de paisagem distante passando.
-    // ==================================================
-
-    // Faixa distante onde o backdrop vive e recicla. O conteúdo original tem
-    // ~16 unidades de profundidade (Z ≈ -38..-22); o ciclo é maior que isso para
-    // as duas cópias cobrirem a faixa sem buraco, e tudo fica sempre atrás da nave.
-    // comprimento do ciclo de repetição em Z
-
-    function desenharBackdrop() {
-        // desloc: 0..TILE. Some em +Z (aproxima) e, ao fechar o ciclo, volta ao
-        // fundo. Mantemos as cópias numa faixa distante com um recuo (RECUO),
-        // para que mesmo o ponto mais próximo do ciclo continue longe da nave.
-        const desloc = Game.mundoScroll % BACKDROP_TILE;   // 0..TILE
-        const RECUO = -20;   // nunca deixa o backdrop chegar mais perto que ~Z -20
-
-        for (let i = 0; i < 2; i++) {
-            // dz varia de (RECUO - TILE) até RECUO — sempre negativo (distante)
-            const dz = RECUO - i * BACKDROP_TILE + desloc - BACKDROP_TILE;
-            let m = m4.identity();
-            m = m4.translate(m, 0, 0, dz);
-            buildings.modelTransform = m;
-            drawObject(buildings);
-        }
-        buildings.modelTransform = m4.identity();
     }
     
     // prédios (cenário + obstáculos) rolando com o mundo
